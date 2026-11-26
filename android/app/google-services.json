@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "114826206198",
+    "project_id": "expense-tracker-amit-app",
+    "storage_bucket": "expense-tracker-amit-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:114826206198:android:cdaa88248cebc44d4405d7",
+        "android_client_info": {
+          "package_name": "com.amit.expensetracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8sKxDkrjkcZyJg5GaHqfzEdfOcwNGo-Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

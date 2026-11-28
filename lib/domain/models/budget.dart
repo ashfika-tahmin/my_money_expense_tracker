@@ -1,6 +1,10 @@
 import 'category.dart';
 
-/// Domain model representing a planned monthly budget for a category.
+/// Domain model representing a planned budget for a category within a cycle.
+///
+/// Legacy rows (created before the budget-cycle feature) carry [year] and
+/// [month]; rows created after the feature launch also carry [cycleId] which
+/// links them to a row in `budget_cycles`.  Both look-ups are supported.
 class Budget {
   const Budget({
     required this.id,
@@ -9,6 +13,7 @@ class Budget {
     required this.month,
     required this.amount,
     this.note,
+    this.cycleId,
   });
 
   factory Budget.fromMap(Map<String, dynamic> map) {
@@ -19,6 +24,7 @@ class Budget {
       month: map['month'] as int,
       amount: (map['amount'] as num).toDouble(),
       note: map['note'] as String?,
+      cycleId: map['cycle_id'] as String?,
     );
   }
 
@@ -28,19 +34,23 @@ class Budget {
   /// Top-level expense category the budget applies to.
   final String categoryId;
 
-  /// Four-digit year of the planned month (e.g. 2026).
+  /// Four-digit year of the planned period (kept for backward compat).
   final int year;
 
-  /// Planned month, 1-12 (e.g. 11 for November).
+  /// Planned month, 1-12 (kept for backward compat).
   final int month;
 
-  /// Planned spending limit for the month.
+  /// Planned spending limit for the cycle.
   final double amount;
 
   /// Optional planning note.
   final String? note;
 
-  /// First instant of the planned month.
+  /// Foreign key into `budget_cycles`.  Null for legacy rows that pre-date
+  /// the cycle feature.
+  final String? cycleId;
+
+  /// First instant of the planned month (legacy helper).
   DateTime get monthDate => DateTime(year, month);
 
   /// Whether this budget belongs to [categoryId] within [month].
@@ -48,6 +58,10 @@ class Budget {
       this.categoryId == categoryId &&
       year == month.year &&
       this.month == month.month;
+
+  /// Whether this budget belongs to [categoryId] within the given [cycleId].
+  bool appliesToCycle(String categoryId, String cycleId) =>
+      this.categoryId == categoryId && this.cycleId == cycleId;
 
   Map<String, dynamic> toMap() {
     return {
@@ -57,6 +71,7 @@ class Budget {
       'month': month,
       'amount': amount,
       'note': note,
+      'cycle_id': cycleId,
     };
   }
 
@@ -67,6 +82,7 @@ class Budget {
     int? month,
     double? amount,
     String? note,
+    String? cycleId,
   }) {
     return Budget(
       id: id ?? this.id,
@@ -75,6 +91,7 @@ class Budget {
       month: month ?? this.month,
       amount: amount ?? this.amount,
       note: note ?? this.note,
+      cycleId: cycleId ?? this.cycleId,
     );
   }
 
@@ -147,26 +164,75 @@ class BudgetCategoryProgress {
   }
 }
 
-/// Aggregated progress of every budget planned in a given month.
+/// Aggregated progress of every budget planned in a given cycle.
+///
+/// [cycleStart] and [cycleEnd] define the date range; [cycleLabel] is the
+/// human-readable string shown in the UI (e.g. "25 Nov – 24 Dec 2026").
+/// For backward compatibility the old [month] getter is kept as an alias for
+/// [cycleStart].
 class BudgetMonthSummary {
-  const BudgetMonthSummary({
-    required this.month,
+  BudgetMonthSummary({
+    DateTime? cycleStart,
+    DateTime? month,
+    String? cycleLabel,
+    this.cycleEnd,
     required this.items,
     required this.planned,
     required this.spent,
-  });
+  })  : cycleStart = cycleStart ?? month ?? DateTime.now(),
+        cycleLabel = cycleLabel ??
+            _defaultLabel(
+              cycleStart ?? month ?? DateTime.now(),
+              cycleEnd,
+            );
 
-  factory BudgetMonthSummary.empty(DateTime month) {
+  factory BudgetMonthSummary.empty(
+    DateTime cycleStart, {
+    DateTime? cycleEnd,
+    String? label,
+  }) {
     return BudgetMonthSummary(
-      month: DateTime(month.year, month.month),
+      cycleStart: DateTime(cycleStart.year, cycleStart.month, cycleStart.day),
+      cycleEnd: cycleEnd,
+      cycleLabel: label ?? _defaultLabel(cycleStart, cycleEnd),
       items: const [],
       planned: 0,
       spent: 0,
     );
   }
 
-  /// The month these budgets belong to.
-  final DateTime month;
+  static String _defaultLabel(DateTime start, DateTime? end) {
+    final months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final s = '${start.day} ${months[start.month - 1]}';
+    if (end == null) return '$s – present';
+    final e = '${end.day} ${months[end.month - 1]} ${end.year}';
+    return start.year == end.year ? '$s – $e' : '$s ${start.year} – $e';
+  }
+
+  /// First day of the cycle (00:00:00 local).
+  final DateTime cycleStart;
+
+  /// Last day of the cycle (00:00:00 local). Null for an open cycle.
+  final DateTime? cycleEnd;
+
+  /// Human-readable label for the cycle.
+  final String cycleLabel;
+
+  /// Backward-compat alias for [cycleStart].
+  DateTime get month => cycleStart;
 
   /// Per-category progress, most urgent first.
   final List<BudgetCategoryProgress> items;
@@ -187,7 +253,16 @@ class BudgetMonthSummary {
 
   bool get isOver => spent > planned;
 
-  int get daysInMonth => DateTime(month.year, month.month + 1, 0).day;
+  /// Number of days in this cycle.
+  int get daysInCycle {
+    if (cycleEnd == null) return 0;
+    return cycleEnd!.difference(cycleStart).inDays + 1;
+  }
+
+  /// Legacy helper used by older widgets that query calendar-month length.
+  int get daysInMonth => daysInCycle > 0
+      ? daysInCycle
+      : DateTime(cycleStart.year, cycleStart.month + 1, 0).day;
 
   BudgetStatus get status {
     if (ratio > 1) return BudgetStatus.over;

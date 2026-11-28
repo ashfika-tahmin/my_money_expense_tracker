@@ -4,8 +4,11 @@ import 'package:provider/provider.dart';
 import 'package:expense_tracker/l10n/app_localizations.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../data/services/profile_settings_service.dart';
+import '../../../domain/models/budget_cycle.dart';
 import '../../../domain/models/category.dart';
 import '../../../domain/models/transaction.dart';
+import '../../features/budgets/view_models/budget_view_model.dart';
 import '../../features/home/view_models/home_view_model.dart';
 import '../theme/app_theme.dart';
 import 'app_snackbar.dart';
@@ -664,29 +667,89 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
     return '$hour:$min $period';
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final vm = context.read<HomeViewModel>();
     final amount = double.parse(_amountController.text);
     final note = _noteController.text.trim();
+    final catId = _selectedCategoryId ?? topLevelDefaultId(vm);
 
     final transaction = Transaction(
       id: widget.existing?.id ?? const Uuid().v4(),
       amount: amount,
       type: _selectedType,
-      categoryId: _selectedCategoryId ?? topLevelDefaultId(vm),
+      categoryId: catId,
       subCategoryId: _selectedSubCategoryId,
       date: _selectedDate,
       note: note.isEmpty ? null : note,
     );
 
     final isNew = widget.existing == null;
-    if (isNew) {
-      vm.addTransaction(transaction);
-    } else {
-      vm.updateTransaction(transaction);
+    final selectedCat = vm.categoryById(catId);
+    final isSalaryIncome = _selectedType == TransactionType.income &&
+        (selectedCat?.name.toLowerCase().contains('salary') == true ||
+            catId.toLowerCase().contains('salary'));
+    final isSalaryTriggerMode =
+        ProfileSettingsService.instance.cycleMode == CycleMode.salaryTriggered;
+
+    bool shouldStartCycle = false;
+    if (isNew && isSalaryIncome && isSalaryTriggerMode) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Start a new budget cycle from today?'.tr(ctx)),
+          content: Text(
+            'A Salary income transaction was added. Would you like to start a new budget cycle from this date? Your previous budget limits will be copied.'
+                .tr(ctx),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('No'.tr(ctx)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: Text('Yes, Start Cycle'.tr(ctx)),
+            ),
+          ],
+        ),
+      );
+      shouldStartCycle = confirm == true;
     }
 
+    if (isNew) {
+      await vm.addTransaction(transaction);
+      if (shouldStartCycle && mounted) {
+        final budgetVm = context.read<BudgetViewModel>();
+        final activeList = vm.persistedCycles.where((c) => c.isActive).toList();
+        final prevId = activeList.isNotEmpty ? activeList.first.id : null;
+        final ok = await vm.startNewSalaryCycle(transaction.date);
+        if (ok && mounted) {
+          final newActive =
+              vm.persistedCycles.where((c) => c.isActive).toList();
+          if (newActive.isNotEmpty) {
+            try {
+              await budgetVm.copyBudgetsToNewCycle(
+                previousCycleId: prevId,
+                newCycleId: newActive.first.id,
+                toYear: transaction.date.year,
+                toMonth: transaction.date.month,
+              );
+            } catch (e) {
+              debugPrint('Failed to copy budgets: $e');
+            }
+          }
+        }
+      }
+    } else {
+      await vm.updateTransaction(transaction);
+    }
+
+    if (!mounted) return;
     // Keep a handle to the messenger before the sheet's context goes away.
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);

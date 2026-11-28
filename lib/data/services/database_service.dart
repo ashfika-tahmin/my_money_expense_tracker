@@ -21,7 +21,7 @@ class DatabaseService {
 
     return openDatabase(
       path,
-      version: 2,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -54,6 +54,7 @@ class DatabaseService {
     ''');
 
     await _createBudgetsTable(db);
+    await _createBudgetCyclesTable(db);
 
     // Seed default categories
     await _seedDefaultCategories(db);
@@ -64,9 +65,49 @@ class DatabaseService {
     if (oldVersion < 2) {
       await _createBudgetsTable(db);
     }
+    if (oldVersion < 3) {
+      await _createBudgetCyclesTable(db);
+      // Add nullable cycle_id column to existing budgets table if not already upgraded.
+      try {
+        await db.execute('ALTER TABLE budgets ADD COLUMN cycle_id TEXT');
+      } catch (_) {}
+    }
+    if (oldVersion < 4) {
+      // Rebuild budgets table to replace UNIQUE(category_id, year, month)
+      // with cycle-aware unique indexes (multiple cycles can occur in the same calendar month).
+      await db.execute('''
+        CREATE TABLE budgets_new (
+          id TEXT PRIMARY KEY,
+          category_id TEXT NOT NULL,
+          year INTEGER NOT NULL,
+          month INTEGER NOT NULL,
+          amount REAL NOT NULL,
+          note TEXT,
+          cycle_id TEXT,
+          FOREIGN KEY (category_id) REFERENCES categories(id),
+          FOREIGN KEY (cycle_id) REFERENCES budget_cycles(id)
+        )
+      ''');
+      await db.execute('''
+        INSERT OR IGNORE INTO budgets_new (id, category_id, year, month, amount, note, cycle_id)
+        SELECT id, category_id, year, month, amount, note, cycle_id FROM budgets
+      ''');
+      await db.execute('DROP TABLE budgets');
+      await db.execute('ALTER TABLE budgets_new RENAME TO budgets');
+      await db.execute('''
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_category_cycle
+        ON budgets(category_id, cycle_id)
+        WHERE cycle_id IS NOT NULL
+      ''');
+      await db.execute('''
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_category_month
+        ON budgets(category_id, year, month)
+        WHERE cycle_id IS NULL
+      ''');
+    }
   }
 
-  /// One budget row per category per month.
+  /// One budget row per category per cycle.
   Future<void> _createBudgetsTable(Database db) async {
     await db.execute('''
       CREATE TABLE budgets (
@@ -76,8 +117,33 @@ class DatabaseService {
         month INTEGER NOT NULL,
         amount REAL NOT NULL,
         note TEXT,
+        cycle_id TEXT,
         FOREIGN KEY (category_id) REFERENCES categories(id),
-        UNIQUE(category_id, year, month)
+        FOREIGN KEY (cycle_id) REFERENCES budget_cycles(id)
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_category_cycle
+      ON budgets(category_id, cycle_id)
+      WHERE cycle_id IS NOT NULL
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_category_month
+      ON budgets(category_id, year, month)
+      WHERE cycle_id IS NULL
+    ''');
+  }
+
+  /// Stores persisted cycles for salaryTriggered and custom modes.
+  Future<void> _createBudgetCyclesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE budget_cycles (
+        id TEXT PRIMARY KEY,
+        mode TEXT NOT NULL,
+        start_date INTEGER NOT NULL,
+        end_date INTEGER,
+        fixed_start_day INTEGER,
+        is_active INTEGER NOT NULL DEFAULT 1
       )
     ''');
   }

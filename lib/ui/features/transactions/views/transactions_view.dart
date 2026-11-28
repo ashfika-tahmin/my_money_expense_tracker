@@ -9,7 +9,6 @@ import '../../../../data/services/export_service.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/utils/icon_utils.dart';
 import '../../../core/widgets/add_transaction_sheet.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/glass_bottom_bar.dart';
@@ -99,7 +98,7 @@ class TransactionsView extends StatefulWidget {
 }
 
 /// Quick date ranges offered by the app-bar filter.
-enum _DateFilter { all, week, month, period }
+enum _DateFilter { all, week, month, period, unassigned }
 
 class _TransactionsViewState extends State<TransactionsView> {
   TransactionType? _filter;
@@ -110,7 +109,7 @@ class _TransactionsViewState extends State<TransactionsView> {
 
   /// Range the list is filtered by right now (null → no date filter).
   DateTimeRange? get _activeDateRange => switch (_dateFilter) {
-    _DateFilter.all => null,
+    _DateFilter.all || _DateFilter.unassigned => null,
     _DateFilter.week => _rollingRange(7),
     _DateFilter.month => _rollingRange(30),
     _DateFilter.period => _customRange,
@@ -297,6 +296,11 @@ class _TransactionsViewState extends State<TransactionsView> {
                 'Period'.tr(context),
                 'Custom'.tr(context),
               ),
+              _filterMenuItem(
+                _DateFilter.unassigned,
+                'Unassigned'.tr(context),
+                'In cycle gaps'.tr(context),
+              ),
             ],
           ),
         ],
@@ -351,9 +355,11 @@ class _TransactionsViewState extends State<TransactionsView> {
               builder: (context, _) {
                 final vm = context.read<HomeViewModel>();
                 final dateRange = _activeDateRange;
-                final source = dateRange != null
-                    ? vm.allTransactions
-                    : vm.transactions;
+                final source = _dateFilter == _DateFilter.unassigned
+                    ? vm.unassignedTransactions
+                    : (dateRange != null
+                        ? vm.allTransactions
+                        : vm.transactions);
                 final txList = source.where((t) {
                   if (dateRange != null) {
                     final day = DateTime(t.date.year, t.date.month, t.date.day);

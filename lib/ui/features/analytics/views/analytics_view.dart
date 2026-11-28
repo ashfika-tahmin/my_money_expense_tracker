@@ -79,6 +79,7 @@ class _AnalyticsViewState extends State<AnalyticsView>
             child: Center(
               child: CompactMonthCard(
                 selectedMonth: selectedMonth,
+                cycleLabel: vm.selectedCycle?.label,
                 onMonthChanged: vm.setSelectedMonth,
                 showArrows: false,
                 backgroundColor: AppTheme.cardOf(context),
@@ -130,9 +131,13 @@ class _AnalyticsViewState extends State<AnalyticsView>
     required HomeViewModel vm,
     required DateTime selectedMonth,
   }) {
+    final cycle = vm.selectedCycle;
     final txList = vm.allTransactions.where((t) {
-      return t.type == type &&
-          t.date.year == selectedMonth.year &&
+      if (t.type != type) return false;
+      if (cycle != null) {
+        return cycle.contains(t.date);
+      }
+      return t.date.year == selectedMonth.year &&
           t.date.month == selectedMonth.month;
     }).toList();
 

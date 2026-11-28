@@ -111,6 +111,7 @@ class _BudgetsViewState extends State<BudgetsView> {
                   final vm = context.read<BudgetViewModel>();
                   return CompactMonthCard(
                     selectedMonth: vm.selectedMonth,
+                    cycleLabel: vm.selectedCycle.label,
                     onMonthChanged: vm.setSelectedMonth,
                     showArrows: false,
                     backgroundColor: AppTheme.cardOf(context),

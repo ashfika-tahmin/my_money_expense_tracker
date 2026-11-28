@@ -14,7 +14,6 @@ import '../../../core/widgets/summary_card.dart';
 import '../../../core/widgets/transaction_tile.dart';
 import '../../budgets/views/budgets_view.dart';
 import '../../budgets/widgets/budget_overview_card.dart';
-import '../../notifications/views/reminder_settings_sheet.dart';
 import '../../profile/views/profile_view.dart';
 import '../../transactions/views/transactions_view.dart';
 import '../view_models/home_view_model.dart';
@@ -67,15 +66,6 @@ class _HomeViewState extends State<HomeView> {
     if (path != null) return FileImage(File(path));
     return const NetworkImage(
       'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200',
-    );
-  }
-
-  void _openReminderSettings() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const ReminderSettingsSheet(),
     );
   }
 
@@ -157,6 +147,7 @@ class _HomeViewState extends State<HomeView> {
                   Center(
                     child: CompactMonthCard(
                       selectedMonth: vm.selectedMonth,
+                      cycleLabel: vm.selectedCycle?.label,
                       onMonthChanged: vm.setSelectedMonth,
                       showArrows: false,
                       backgroundColor: AppTheme.cardOf(context),

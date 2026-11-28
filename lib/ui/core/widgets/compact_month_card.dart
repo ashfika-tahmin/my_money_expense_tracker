@@ -19,6 +19,7 @@ class CompactMonthCard extends StatelessWidget {
     this.backgroundColor,
     this.textColor,
     this.yearColor,
+    this.cycleLabel,
   });
 
   final DateTime selectedMonth;
@@ -29,6 +30,7 @@ class CompactMonthCard extends StatelessWidget {
   final Color? backgroundColor;
   final Color? textColor;
   final Color? yearColor;
+  final String? cycleLabel;
 
   static const List<String> _shortMonths = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -77,14 +79,15 @@ class CompactMonthCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 1),
-            // Month with dropdown arrow (Reference: Oct ˅)
+            // Month or Cycle with dropdown arrow (Reference: Oct ˅)
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _shortMonths[selectedMonth.month - 1].tr(context),
+                  cycleLabel ??
+                      _shortMonths[selectedMonth.month - 1].tr(context),
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: cycleLabel != null ? 13 : 16,
                     fontWeight: FontWeight.bold,
                     color: effectiveText,
                     height: 1.1,

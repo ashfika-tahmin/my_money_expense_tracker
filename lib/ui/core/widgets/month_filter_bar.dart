@@ -11,6 +11,9 @@ class MonthFilterBar extends StatelessWidget {
     this.filterByMonth = true,
     this.onToggleFilter,
     this.isDarkBackground = false,
+    this.cycleLabel,
+    this.onPrevious,
+    this.onNext,
   });
 
   final DateTime selectedMonth;
@@ -18,6 +21,9 @@ class MonthFilterBar extends StatelessWidget {
   final bool filterByMonth;
   final ValueChanged<bool>? onToggleFilter;
   final bool isDarkBackground;
+  final String? cycleLabel;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   static const _monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -100,18 +106,19 @@ class MonthFilterBar extends StatelessWidget {
           ),
           const SizedBox(height: 4),
 
-          // ── Month Navigation & Selector
+          // ── Month / Cycle Navigation & Selector
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
                 icon: Icon(Icons.chevron_left_rounded, color: arrowColor),
-                onPressed: () {
-                  onMonthChanged(
-                    DateTime(selectedMonth.year, selectedMonth.month - 1),
-                  );
-                },
-                tooltip: 'Previous Month'.tr(context),
+                onPressed: onPrevious ??
+                    () {
+                      onMonthChanged(
+                        DateTime(selectedMonth.year, selectedMonth.month - 1),
+                      );
+                    },
+                tooltip: 'Previous'.tr(context),
                 visualDensity: VisualDensity.compact,
               ),
 
@@ -125,9 +132,10 @@ class MonthFilterBar extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        _monthNames[selectedMonth.month - 1].tr(context),
+                        cycleLabel ??
+                            _monthNames[selectedMonth.month - 1].tr(context),
                         style: TextStyle(
-                          fontSize: 17,
+                          fontSize: cycleLabel != null ? 15 : 17,
                           fontWeight: FontWeight.bold,
                           color: primaryTextColor,
                         ),
@@ -145,12 +153,13 @@ class MonthFilterBar extends StatelessWidget {
 
               IconButton(
                 icon: Icon(Icons.chevron_right_rounded, color: arrowColor),
-                onPressed: () {
-                  onMonthChanged(
-                    DateTime(selectedMonth.year, selectedMonth.month + 1),
-                  );
-                },
-                tooltip: 'Next Month'.tr(context),
+                onPressed: onNext ??
+                    () {
+                      onMonthChanged(
+                        DateTime(selectedMonth.year, selectedMonth.month + 1),
+                      );
+                    },
+                tooltip: 'Next'.tr(context),
                 visualDensity: VisualDensity.compact,
               ),
             ],

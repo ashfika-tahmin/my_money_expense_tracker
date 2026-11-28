@@ -299,6 +299,7 @@ void main() {
                 ],
                 selectedIndex: 0,
                 onItemSelected: (_) {},
+                onAddPressed: () {},
               ),
             ),
           ),

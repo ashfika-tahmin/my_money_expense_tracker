@@ -8,12 +8,14 @@ import 'package:provider/provider.dart';
 import '../../../../data/services/export_service.dart';
 import '../../../../data/services/notification_service.dart';
 import '../../../../data/services/profile_settings_service.dart';
+import '../../../../domain/models/budget_cycle.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../core/theme/app_settings_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/number_format.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../transactions/widgets/export_sheet.dart';
+import '../widgets/budget_cycle_settings_sheet.dart';
 
 /// Profile & Settings screen, opened from the avatar on the Home page.
 class ProfileView extends StatefulWidget {
@@ -31,7 +33,8 @@ class _ProfileViewState extends State<ProfileView> {
   late String _name;
   late String _email;
   late String _currencyCode;
-  late String _budgetCycle;
+  late CycleMode _cycleMode;
+  late int _fixedCycleStartDay;
   late NumberFormatStyle _numberFormat;
   late bool _biometrics;
   late String _appearance;
@@ -46,7 +49,8 @@ class _ProfileViewState extends State<ProfileView> {
     _name = _settings.displayName;
     _email = _settings.email;
     _currencyCode = _settings.currencyCode;
-    _budgetCycle = _settings.budgetCycle;
+    _cycleMode = _settings.cycleMode;
+    _fixedCycleStartDay = _settings.fixedCycleStartDay;
     _numberFormat = _settings.numberFormat;
     _biometrics = _settings.biometricsEnabled;
     _appearance = _settings.appearance;
@@ -64,7 +68,8 @@ class _ProfileViewState extends State<ProfileView> {
       _name = _settings.displayName;
       _email = _settings.email;
       _currencyCode = _settings.currencyCode;
-      _budgetCycle = _settings.budgetCycle;
+      _cycleMode = _settings.cycleMode;
+      _fixedCycleStartDay = _settings.fixedCycleStartDay;
       _numberFormat = _settings.numberFormat;
       _biometrics = _settings.biometricsEnabled;
       _appearance = _settings.appearance;
@@ -89,6 +94,12 @@ class _ProfileViewState extends State<ProfileView> {
           .map((c) => c.display)
           .firstOrNull ??
       _currencyCode;
+
+  String get _budgetCycleDisplay => switch (_cycleMode) {
+        CycleMode.fixedDay => 'Day $_fixedCycleStartDay of month',
+        CycleMode.salaryTriggered => 'Salary Received',
+        CycleMode.custom => 'Custom Range',
+      };
 
   String get _formatSample => AppNumberFormat.choices
       .firstWhere(
@@ -290,17 +301,17 @@ class _ProfileViewState extends State<ProfileView> {
   }
 
   Future<void> _pickCycle() async {
-    await _showPicker<String>(
-      title: 'Budget Period Cycle'.tr(context),
-      options: ProfileSettingsService.budgetCycles,
-      selected: _budgetCycle,
-      label: (cycle) => cycle,
-      onSelected: (cycle) async {
-        await _settings.setBudgetCycle(cycle);
-        if (!mounted) return;
-        setState(() => _budgetCycle = cycle);
-      },
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const BudgetCycleSettingsSheet(),
     );
+    if (!mounted) return;
+    setState(() {
+      _cycleMode = _settings.cycleMode;
+      _fixedCycleStartDay = _settings.fixedCycleStartDay;
+    });
   }
 
   Future<void> _pickNumberFormat() async {
@@ -585,7 +596,7 @@ class _ProfileViewState extends State<ProfileView> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _budgetCycle,
+                    _budgetCycleDisplay,
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,

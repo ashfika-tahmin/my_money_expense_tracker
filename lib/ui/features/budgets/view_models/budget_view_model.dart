@@ -1,55 +1,68 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../data/repositories/budget_cycle_repository.dart';
 import '../../../../data/repositories/budget_repository.dart';
 import '../../../../data/repositories/category_repository.dart';
 import '../../../../data/repositories/transaction_repository.dart';
+import '../../../../data/services/budget_cycle_service.dart';
+import '../../../../data/services/profile_settings_service.dart';
 import '../../../../domain/models/budget.dart';
+import '../../../../domain/models/budget_cycle.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction.dart';
 
 /// ViewModel for the Budget Planning screen and the home budget overview card.
 ///
-/// Keeps all budgets, expense categories and expenses in memory so switching
-/// between "This Month" and "Next Month" is instant.
+/// Fully cycle-aware: tracks spending, plans, and summaries per budget cycle.
 class BudgetViewModel extends ChangeNotifier {
   BudgetViewModel({
     required BudgetRepository budgetRepository,
     required CategoryRepository categoryRepository,
     required TransactionRepository transactionRepository,
+    BudgetCycleRepository? budgetCycleRepository,
   })  : _budgetRepo = budgetRepository,
         _categoryRepo = categoryRepository,
-        _transactionRepo = transactionRepository;
+        _transactionRepo = transactionRepository,
+        _cycleRepo = budgetCycleRepository ?? BudgetCycleRepository();
 
   final BudgetRepository _budgetRepo;
   final CategoryRepository _categoryRepo;
   final TransactionRepository _transactionRepo;
+  final BudgetCycleRepository _cycleRepo;
 
   // ── State
   List<Budget> _budgets = [];
   List<Category> _categories = [];
   List<Transaction> _expenses = [];
+  List<BudgetCycle> _persistedCycles = [];
   bool _isLoading = false;
   bool _hasLoaded = false;
   String? _error;
+
+  CycleDateRange? _selectedCycle;
   DateTime _selectedMonth =
       DateTime(DateTime.now().year, DateTime.now().month);
 
   // ── Getters
-  DateTime get selectedMonth => _selectedMonth;
+  DateTime get selectedMonth => _selectedCycle?.start ?? _selectedMonth;
+  CycleDateRange get selectedCycle => _selectedCycle ?? _buildCurrentCycle();
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
   String? get error => _error;
   List<Budget> get budgets => List.unmodifiable(_budgets);
   List<Category> get categories => List.unmodifiable(_categories);
+  List<BudgetCycle> get persistedCycles => List.unmodifiable(_persistedCycles);
 
   bool get isCurrentMonthSelected {
     final now = DateTime.now();
-    return _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+    final c = selectedCycle;
+    return c.contains(now);
   }
 
   bool get isNextMonthSelected {
     final next = DateTime(DateTime.now().year, DateTime.now().month + 1);
-    return _selectedMonth.year == next.year && _selectedMonth.month == next.month;
+    final c = selectedCycle;
+    return c.contains(next);
   }
 
   // ── Load
@@ -60,6 +73,7 @@ class BudgetViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       await _loadAll();
+      _selectedCycle ??= _buildCurrentCycle();
       _hasLoaded = true;
     } catch (e) {
       _error = e.toString();
@@ -87,26 +101,83 @@ class BudgetViewModel extends ChangeNotifier {
       _budgetRepo.getAllBudgets(),
       _categoryRepo.getAllCategories(),
       _transactionRepo.getTransactionsByType(TransactionType.expense),
+      _cycleRepo.getAllCycles(),
     ]);
     _budgets = (results[0] as List<Budget>);
     _categories = (results[1] as List<Category>);
     _expenses = (results[2] as List<Transaction>);
+    _persistedCycles = (results[3] as List<BudgetCycle>);
   }
 
-  // ── Month selection (planning)
+  CycleDateRange _buildCurrentCycle() {
+    final settings = ProfileSettingsService.instance;
+    switch (settings.cycleMode) {
+      case CycleMode.fixedDay:
+        return BudgetCycleService.fixedDayCurrent(settings.fixedCycleStartDay);
+      case CycleMode.salaryTriggered:
+      case CycleMode.custom:
+        final active = _persistedCycles.where((c) => c.isActive).toList();
+        if (active.isNotEmpty) {
+          return BudgetCycleService.fromPersistedCycle(active.first);
+        }
+        final now = DateTime.now();
+        final start = DateTime(now.year, now.month, 1);
+        final end = DateTime(now.year, now.month + 1, 0);
+        return CycleDateRange(
+          start: start,
+          end: end,
+          label: BudgetCycleService.formatCycleLabel(start, end),
+        );
+    }
+  }
+
+  // ── Cycle / Month selection (planning)
+  void setSelectedCycle(CycleDateRange cycle) {
+    _selectedCycle = cycle;
+    _selectedMonth = DateTime(cycle.start.year, cycle.start.month);
+    notifyListeners();
+  }
+
   void setSelectedMonth(DateTime month) {
     _selectedMonth = DateTime(month.year, month.month);
+    final settings = ProfileSettingsService.instance;
+    if (settings.cycleMode == CycleMode.fixedDay) {
+      _selectedCycle = BudgetCycleService.fixedDayCycleFor(
+        month,
+        settings.fixedCycleStartDay,
+      );
+    } else {
+      final matching = _persistedCycles.where((c) => c.contains(month)).toList();
+      if (matching.isNotEmpty) {
+        _selectedCycle = BudgetCycleService.fromPersistedCycle(matching.first);
+      } else {
+        final start = DateTime(month.year, month.month, 1);
+        final end = DateTime(month.year, month.month + 1, 0);
+        _selectedCycle = CycleDateRange(
+          start: start,
+          end: end,
+          label: BudgetCycleService.formatCycleLabel(start, end),
+        );
+      }
+    }
     notifyListeners();
   }
 
   void planThisMonth() {
-    final now = DateTime.now();
-    setSelectedMonth(DateTime(now.year, now.month));
+    setSelectedCycle(_buildCurrentCycle());
   }
 
   void planNextMonth() {
-    final now = DateTime.now();
-    setSelectedMonth(DateTime(now.year, now.month + 1));
+    final cur = selectedCycle;
+    final settings = ProfileSettingsService.instance;
+    if (settings.cycleMode == CycleMode.fixedDay && cur.end != null) {
+      setSelectedCycle(
+        BudgetCycleService.fixedDayNext(cur, settings.fixedCycleStartDay),
+      );
+    } else {
+      final next = DateTime(_selectedMonth.year, _selectedMonth.month + 1);
+      setSelectedMonth(next);
+    }
   }
 
   // ── Lookups
@@ -129,22 +200,22 @@ class BudgetViewModel extends ChangeNotifier {
   /// Finds existing subcategory budget rows for a given parent category in [month].
   List<Budget> subBudgetsForParent(String parentId, DateTime month) {
     final subIds = subCategoriesFor(parentId).map((c) => c.id).toSet();
+    final cycle = _resolveCycleForMonth(month);
     return _budgets
         .where((b) =>
-            b.year == month.year &&
-            b.month == month.month &&
+            _budgetMatchesCycleOrMonth(b, cycle, month) &&
             subIds.contains(b.categoryId))
         .toList();
   }
 
   /// Finds budget for [categoryId] in [month].
   Budget? budgetForCategory(String categoryId, DateTime month) {
+    final cycle = _resolveCycleForMonth(month);
     try {
       return _budgets.firstWhere(
         (b) =>
             b.categoryId == categoryId &&
-            b.year == month.year &&
-            b.month == month.month,
+            _budgetMatchesCycleOrMonth(b, cycle, month),
       );
     } catch (_) {
       return null;
@@ -157,21 +228,62 @@ class BudgetViewModel extends ChangeNotifier {
     return cat?.parentId ?? t.categoryId;
   }
 
-  /// Total expenses charged to [categoryId] within [month].
-  double spentInMonth(String categoryId, DateTime month) {
+  CycleDateRange _resolveCycleForMonth(DateTime month) {
+    final settings = ProfileSettingsService.instance;
+    if (settings.cycleMode == CycleMode.fixedDay) {
+      return BudgetCycleService.fixedDayCycleFor(
+        month,
+        settings.fixedCycleStartDay,
+      );
+    }
+    final matching = _persistedCycles.where((c) => c.contains(month)).toList();
+    if (matching.isNotEmpty) {
+      return BudgetCycleService.fromPersistedCycle(matching.first);
+    }
+    final start = DateTime(month.year, month.month, 1);
+    final end = DateTime(month.year, month.month + 1, 0);
+    return CycleDateRange(
+      start: start,
+      end: end,
+      label: BudgetCycleService.formatCycleLabel(start, end),
+    );
+  }
+
+  bool _budgetMatchesCycleOrMonth(
+    Budget b,
+    CycleDateRange cycle,
+    DateTime month,
+  ) {
+    // If budget has cycleId, check if it matches an active cycle
+    if (b.cycleId != null) {
+      final matchingCycle = _persistedCycles.where((c) => c.id == b.cycleId);
+      if (matchingCycle.isNotEmpty) {
+        final c = matchingCycle.first;
+        final cRange = BudgetCycleService.fromPersistedCycle(c);
+        if (cRange.start == cycle.start) return true;
+      }
+    }
+    return b.year == month.year && b.month == month.month;
+  }
+
+  /// Total expenses charged to [categoryId] within a cycle.
+  double spentInCycle(String categoryId, CycleDateRange cycle) {
     double total = 0;
     for (final t in _expenses) {
-      if (t.date.year != month.year || t.date.month != month.month) continue;
+      if (!cycle.contains(t.date)) continue;
       if (_rootCategoryId(t) == categoryId) total += t.amount;
     }
     return total;
   }
 
-  /// Total expenses charged to a specific subcategory within [month].
-  double spentInMonthForSubCategory(String subCategoryId, DateTime month) {
+  /// Total expenses charged to a specific subcategory within a cycle.
+  double spentInCycleForSubCategory(
+    String subCategoryId,
+    CycleDateRange cycle,
+  ) {
     double total = 0;
     for (final t in _expenses) {
-      if (t.date.year != month.year || t.date.month != month.month) continue;
+      if (!cycle.contains(t.date)) continue;
       if (t.subCategoryId == subCategoryId || t.categoryId == subCategoryId) {
         total += t.amount;
       }
@@ -179,33 +291,77 @@ class BudgetViewModel extends ChangeNotifier {
     return total;
   }
 
-  /// Total expenses charged to [categoryId] in the month before [month].
+  /// Total expenses charged to [categoryId] within [month].
+  double spentInMonth(String categoryId, DateTime month) {
+    final cycle = _resolveCycleForMonth(month);
+    return spentInCycle(categoryId, cycle);
+  }
+
+  /// Total expenses charged to a specific subcategory within [month].
+  double spentInMonthForSubCategory(String subCategoryId, DateTime month) {
+    final cycle = _resolveCycleForMonth(month);
+    return spentInCycleForSubCategory(subCategoryId, cycle);
+  }
+
+  /// Total expenses charged to [categoryId] in the cycle before [month].
   double spentPreviousMonth(String categoryId, DateTime month) {
-    final prev = DateTime(month.year, month.month - 1);
-    return spentInMonth(categoryId, prev);
+    final curCycle = _resolveCycleForMonth(month);
+    final settings = ProfileSettingsService.instance;
+    CycleDateRange prevCycle;
+    if (settings.cycleMode == CycleMode.fixedDay) {
+      prevCycle = BudgetCycleService.fixedDayPrevious(
+        curCycle,
+        settings.fixedCycleStartDay,
+      );
+    } else {
+      final prevDate = curCycle.start.subtract(const Duration(days: 1));
+      prevCycle = _resolveCycleForMonth(prevDate);
+    }
+    return spentInCycle(categoryId, prevCycle);
   }
 
-  /// Total expenses charged to a specific subcategory in the previous month.
-  double spentPreviousMonthForSubCategory(String subCategoryId, DateTime month) {
-    final prev = DateTime(month.year, month.month - 1);
-    return spentInMonthForSubCategory(subCategoryId, prev);
+  /// Total expenses charged to a specific subcategory in the previous cycle.
+  double spentPreviousMonthForSubCategory(
+    String subCategoryId,
+    DateTime month,
+  ) {
+    final curCycle = _resolveCycleForMonth(month);
+    final settings = ProfileSettingsService.instance;
+    CycleDateRange prevCycle;
+    if (settings.cycleMode == CycleMode.fixedDay) {
+      prevCycle = BudgetCycleService.fixedDayPrevious(
+        curCycle,
+        settings.fixedCycleStartDay,
+      );
+    } else {
+      final prevDate = curCycle.start.subtract(const Duration(days: 1));
+      prevCycle = _resolveCycleForMonth(prevDate);
+    }
+    return spentInCycleForSubCategory(subCategoryId, prevCycle);
   }
 
-  /// Builds the full progress snapshot for any month.
+  /// Builds the full progress snapshot for any month / cycle.
   BudgetMonthSummary summaryFor(DateTime month) {
-    final m = DateTime(month.year, month.month);
+    final cycle = _resolveCycleForMonth(month);
+    return summaryForCycle(cycle);
+  }
+
+  /// Builds the full progress snapshot for a specific cycle.
+  BudgetMonthSummary summaryForCycle(CycleDateRange cycle) {
+    final m = DateTime(cycle.start.year, cycle.start.month);
     final items = <BudgetCategoryProgress>[];
 
-    // Filter top-level category budgets for this month
+    // Filter top-level category budgets for this cycle
     for (final b in _budgets) {
-      if (b.year != m.year || b.month != m.month) continue;
+      if (!_budgetMatchesCycleOrMonth(b, cycle, m)) continue;
       final cat = categoryById(b.categoryId);
       // Skip subcategory rows here; they are nested under their parent.
       if (cat != null && cat.isSubCategory) continue;
 
       // Collect progress for all subcategories under this parent
       final subCategories = _categories
-          .where((c) => c.parentId == b.categoryId && c.type == TransactionType.expense)
+          .where((c) =>
+              c.parentId == b.categoryId && c.type == TransactionType.expense)
           .toList()
         ..sort((a, b) => a.name.compareTo(b.name));
 
@@ -216,12 +372,11 @@ class BudgetViewModel extends ChangeNotifier {
           subBudget = _budgets.firstWhere(
             (sb) =>
                 sb.categoryId == sub.id &&
-                sb.year == m.year &&
-                sb.month == m.month,
+                _budgetMatchesCycleOrMonth(sb, cycle, m),
           );
         } catch (_) {}
 
-        final subSpent = spentInMonthForSubCategory(sub.id, m);
+        final subSpent = spentInCycleForSubCategory(sub.id, cycle);
 
         // Include subcategory if a budget was planned for it
         if (subBudget != null && subBudget.amount > 0) {
@@ -246,7 +401,7 @@ class BudgetViewModel extends ChangeNotifier {
         BudgetCategoryProgress(
           budget: b,
           category: cat,
-          spent: spentInMonth(b.categoryId, m),
+          spent: spentInCycle(b.categoryId, cycle),
           subItems: subItems,
         ),
       );
@@ -262,7 +417,9 @@ class BudgetViewModel extends ChangeNotifier {
     final planned = items.fold<double>(0, (s, i) => s + i.planned);
     final spent = items.fold<double>(0, (s, i) => s + i.spent);
     return BudgetMonthSummary(
-      month: m,
+      cycleStart: cycle.start,
+      cycleEnd: cycle.end,
+      cycleLabel: cycle.label,
       items: items,
       planned: planned,
       spent: spent,
@@ -271,9 +428,11 @@ class BudgetViewModel extends ChangeNotifier {
 
   /// Top-level expense categories already planned for [month].
   Set<String> _plannedCategoryIds(DateTime month, {String? exceptBudgetId}) {
+    final cycle = _resolveCycleForMonth(month);
     return _budgets
         .where((b) {
-          if (b.year != month.year || b.month != month.month || b.id == exceptBudgetId) {
+          if (!_budgetMatchesCycleOrMonth(b, cycle, month) ||
+              b.id == exceptBudgetId) {
             return false;
           }
           final cat = categoryById(b.categoryId);
@@ -291,32 +450,33 @@ class BudgetViewModel extends ChangeNotifier {
 
   /// Categories with spending in [month] but no budget yet, busiest first.
   List<Category> unbudgetedSpendingCategories(DateTime month) {
-    final m = DateTime(month.year, month.month);
-    final budgeted = _plannedCategoryIds(m);
+    final cycle = _resolveCycleForMonth(month);
+    final budgeted = _plannedCategoryIds(month);
     final result = <Category>[];
 
     for (final c in _categories) {
       if (c.type != TransactionType.expense || c.isSubCategory) continue;
       if (budgeted.contains(c.id)) continue;
-      if (spentInMonth(c.id, m) > 0) result.add(c);
+      if (spentInCycle(c.id, cycle) > 0) result.add(c);
     }
 
     result.sort(
-      (a, b) => spentInMonth(b.id, m).compareTo(spentInMonth(a.id, m)),
+      (a, b) => spentInCycle(b.id, cycle).compareTo(spentInCycle(a.id, cycle)),
     );
     return result;
   }
 
   // ── Mutations
   /// Inserts a new budget, or updates the existing row when the plan already
-  /// exists (same id, or same category + month).
+  /// exists (same id, or same category + cycle/month).
   Future<void> saveBudget(Budget budget) async {
     final idx = _budgets.indexWhere(
       (b) =>
           b.id == budget.id ||
           (b.categoryId == budget.categoryId &&
               b.year == budget.year &&
-              b.month == budget.month),
+              b.month == budget.month &&
+              (budget.cycleId == null || b.cycleId == budget.cycleId)),
     );
 
     if (idx != -1) {
@@ -329,6 +489,60 @@ class BudgetViewModel extends ChangeNotifier {
     } else {
       await _budgetRepo.insertBudget(budget);
       _budgets.add(budget);
+    }
+    notifyListeners();
+  }
+
+  /// Copies the budgets from the previous cycle to the newly created cycle.
+  Future<void> copyBudgetsToNewCycle({
+    String? previousCycleId,
+    required String newCycleId,
+    required int toYear,
+    required int toMonth,
+  }) async {
+    List<Budget> sourceBudgets = [];
+    if (previousCycleId != null) {
+      sourceBudgets =
+          _budgets.where((b) => b.cycleId == previousCycleId).toList();
+    }
+    if (sourceBudgets.isEmpty && _budgets.isNotEmpty) {
+      // Find the latest cycle / month budgets
+      final latestYear =
+          _budgets.map((b) => b.year).reduce((a, b) => a > b ? a : b);
+      final latestMonth = _budgets
+          .where((b) => b.year == latestYear)
+          .map((b) => b.month)
+          .reduce((a, b) => a > b ? a : b);
+      sourceBudgets = _budgets
+          .where((b) => b.year == latestYear && b.month == latestMonth)
+          .toList();
+    }
+
+    // Deduplicate by categoryId to ensure one plan per category in the new cycle
+    final seenCategories = <String>{};
+    for (final sb in sourceBudgets) {
+      if (seenCategories.contains(sb.categoryId)) continue;
+      seenCategories.add(sb.categoryId);
+
+      final newBudget = Budget(
+        id: const Uuid().v4(),
+        categoryId: sb.categoryId,
+        year: toYear,
+        month: toMonth,
+        amount: sb.amount,
+        note: sb.note,
+        cycleId: newCycleId,
+      );
+
+      try {
+        await _budgetRepo.insertBudget(newBudget);
+        _budgets.removeWhere(
+          (b) => b.categoryId == sb.categoryId && b.cycleId == newCycleId,
+        );
+        _budgets.add(newBudget);
+      } catch (e) {
+        debugPrint('Failed to copy budget for category ${sb.categoryId}: $e');
+      }
     }
     notifyListeners();
   }
@@ -357,13 +571,18 @@ class BudgetViewModel extends ChangeNotifier {
           (b) =>
               b.categoryId == sub.id &&
               b.year == parentBudget.year &&
-              b.month == parentBudget.month,
+              b.month == parentBudget.month &&
+              (parentBudget.cycleId == null || b.cycleId == parentBudget.cycleId),
         );
       } catch (_) {}
 
       if (amount > 0) {
         if (existing != null) {
-          final updated = existing.copyWith(amount: amount, note: note);
+          final updated = existing.copyWith(
+            amount: amount,
+            note: note,
+            cycleId: parentBudget.cycleId,
+          );
           await _budgetRepo.updateBudget(updated);
           final idx = _budgets.indexWhere((b) => b.id == updated.id);
           if (idx != -1) _budgets[idx] = updated;
@@ -375,6 +594,7 @@ class BudgetViewModel extends ChangeNotifier {
             month: parentBudget.month,
             amount: amount,
             note: note,
+            cycleId: parentBudget.cycleId,
           );
           await _budgetRepo.insertBudget(newBudget);
           _budgets.add(newBudget);

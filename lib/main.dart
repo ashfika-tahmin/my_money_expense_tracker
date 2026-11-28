@@ -5,6 +5,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'data/repositories/budget_cycle_repository.dart';
 import 'data/repositories/budget_repository.dart';
 import 'data/repositories/category_repository.dart';
 import 'data/repositories/transaction_repository.dart';
@@ -77,6 +78,7 @@ class MyMoneyApp extends StatelessWidget {
           create: (_) => HomeViewModel(
             categoryRepository: CategoryRepository(),
             transactionRepository: TransactionRepository(),
+            budgetCycleRepository: BudgetCycleRepository(),
           ),
         ),
         ChangeNotifierProvider<BudgetViewModel>(
@@ -84,6 +86,7 @@ class MyMoneyApp extends StatelessWidget {
             budgetRepository: BudgetRepository(),
             categoryRepository: CategoryRepository(),
             transactionRepository: TransactionRepository(),
+            budgetCycleRepository: BudgetCycleRepository(),
           ),
         ),
       ],

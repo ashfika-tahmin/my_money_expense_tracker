@@ -4,18 +4,20 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:expense_tracker/l10n/app_localizations.dart';
 import '../../../../domain/models/budget.dart';
+import '../../../../domain/models/budget_cycle.dart';
 import '../../../../domain/models/category.dart';
+import '../../../../data/services/budget_cycle_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/icon_utils.dart';
 import '../view_models/budget_view_model.dart';
 
-/// Bottom sheet to add or edit a monthly budget plan.
+/// Bottom sheet to add or edit a budget plan tied to a selected budget cycle / period.
 class AddBudgetSheet extends StatefulWidget {
   const AddBudgetSheet({
     super.key,
     this.existing,
     this.initialCategoryId,
-    this.initialMonth,
+    this.initialCycle,
   });
 
   /// Budget being edited (null when creating).
@@ -24,19 +26,14 @@ class AddBudgetSheet extends StatefulWidget {
   /// Pre-selects a category (used by the "Plan" shortcuts).
   final String? initialCategoryId;
 
-  /// Pre-selects a planning month (defaults to the page's selected month).
-  final DateTime? initialMonth;
+  /// Pre-selects a planning cycle.
+  final CycleDateRange? initialCycle;
 
   @override
   State<AddBudgetSheet> createState() => _AddBudgetSheetState();
 }
 
 class _AddBudgetSheetState extends State<AddBudgetSheet> {
-  static const _monthShort = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-
   static const _quickAmounts = [1000, 5000, 10000, 25000, 50000];
 
   final _formKey = GlobalKey<FormState>();
@@ -44,7 +41,7 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
   final _noteController = TextEditingController();
   final Map<String, TextEditingController> _subControllers = {};
 
-  late DateTime _selectedMonth;
+  late CycleDateRange _selectedCycle;
   String? _selectedCategoryId;
   bool _categoryError = false;
 
@@ -55,13 +52,12 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
     final existing = widget.existing;
 
     if (existing != null) {
-      _selectedMonth = DateTime(existing.year, existing.month);
+      _selectedCycle = widget.initialCycle ?? vm.selectedCycle;
       _selectedCategoryId = existing.categoryId;
       _amountController.text = _trimAmount(existing.amount);
       _noteController.text = existing.note ?? '';
     } else {
-      _selectedMonth = widget.initialMonth ?? vm.selectedMonth;
-      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month);
+      _selectedCycle = widget.initialCycle ?? vm.selectedCycle;
       _selectedCategoryId = widget.initialCategoryId;
     }
 
@@ -89,7 +85,7 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
     if (subCats.isEmpty) return;
 
     final existingSubs =
-        vm.subBudgetsForParent(_selectedCategoryId!, _selectedMonth);
+        vm.subBudgetsForParent(_selectedCategoryId!, _selectedCycle.start);
 
     for (final sub in subCats) {
       Budget? existing;
@@ -143,8 +139,6 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
 
   bool get _isEditing => widget.existing != null;
 
-  String get _monthLabel => '${_monthShort[_selectedMonth.month - 1]} ${_selectedMonth.year}';
-
   @override
   Widget build(BuildContext context) {
     final vm = context.read<BudgetViewModel>();
@@ -154,7 +148,7 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
       child: Container(
         decoration: BoxDecoration(
           color: AppTheme.cardOf(context),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
           top: false,
@@ -162,169 +156,169 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
               child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ── Handle bar
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // ── Title
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ── Handle bar
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
                         decoration: BoxDecoration(
-                          color: AppTheme.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.savings,
-                            color: Colors.white, size: 19),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _isEditing
-                                  ? 'Edit Budget'.tr(context)
-                                  : 'Add Budget'.tr(context),
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.textPrimary(context),
-                              ),
-                            ),
-                            Text(
-                              '${'Planning for'.tr(context)} $_monthLabel',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary(context),
-                              ),
-                            ),
-                          ],
+                          color: Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: Icon(Icons.close,
-                            color: AppTheme.textSecondary(context), size: 22),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                    ),
+                    const SizedBox(height: 12),
 
-                  // ── Month chooser
-                  _sectionLabel('PLAN MONTH'.tr(context)),
-                  const SizedBox(height: 6),
-                  _buildMonthChips(),
-                  const SizedBox(height: 12),
+                    // ── Title
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.savings,
+                              color: Colors.white, size: 19),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _isEditing
+                                    ? 'Edit Budget'.tr(context)
+                                    : 'Add Budget'.tr(context),
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.textPrimary(context),
+                                ),
+                              ),
+                              Text(
+                                '${'Planning for'.tr(context)} ${_selectedCycle.label}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(context),
+                          icon: Icon(Icons.close,
+                              color: AppTheme.textSecondary(context), size: 22),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
 
-                  // ── Category chooser
-                  _sectionLabel('CATEGORY'.tr(context)),
-                  const SizedBox(height: 6),
-                  _buildCategoryPicker(vm),
-                  if (_categoryError) ...[
+                    // ── Period / Cycle Chooser
+                    _sectionLabel('PLAN PERIOD / CYCLE'.tr(context)),
                     const SizedBox(height: 6),
-                    Text(
-                      'Select a category'.tr(context),
-                      style: const TextStyle(fontSize: 12, color: Colors.red),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
+                    _buildCycleChips(vm),
+                    const SizedBox(height: 12),
 
-                  // ── Amount
-                  _sectionLabel('MONTHLY LIMIT'.tr(context)),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _amountController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    // ── Category chooser
+                    _sectionLabel('CATEGORY'.tr(context)),
+                    const SizedBox(height: 6),
+                    _buildCategoryPicker(vm),
+                    if (_categoryError) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Select a category'.tr(context),
+                        style: const TextStyle(fontSize: 12, color: Colors.red),
+                      ),
                     ],
-                    decoration: InputDecoration(
-                      labelText: 'Amount (৳)'.tr(context),
-                      prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
-                      helperText: _selectedCategoryId != null &&
-                              vm.subCategoriesFor(_selectedCategoryId!).isNotEmpty
-                          ? 'Auto-calculates from subcategories below, or enter directly'
-                              .tr(context)
-                          : null,
-                    ),
-                    validator: (v) {
-                      if (v == null || v.isEmpty) {
-                        return 'Enter an amount'.tr(context);
-                      }
-                      final amount = double.tryParse(v);
-                      if (amount == null) return 'Invalid number'.tr(context);
-                      if (amount <= 0) {
-                        return 'Must be greater than 0'.tr(context);
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  _buildQuickAmounts(),
-                  const SizedBox(height: 12),
-
-                  // ── Subcategories breakdown if any
-                  if (_selectedCategoryId != null &&
-                      vm.subCategoriesFor(_selectedCategoryId!).isNotEmpty) ...[
-                    _buildSubcategoriesSection(
-                      vm.subCategoriesFor(_selectedCategoryId!),
-                      vm,
-                    ),
                     const SizedBox(height: 12),
-                  ],
 
-                  // ── Planning hints
-                  if (_hintLines(vm, context).isNotEmpty) ...[
-                    _buildHints(vm, context),
+                    // ── Amount
+                    _sectionLabel('PERIOD LIMIT'.tr(context)),
+                    const SizedBox(height: 6),
+                    TextFormField(
+                      controller: _amountController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: 'Amount (৳)'.tr(context),
+                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
+                        helperText: _selectedCategoryId != null &&
+                                vm.subCategoriesFor(_selectedCategoryId!).isNotEmpty
+                            ? 'Auto-calculates from subcategories below, or enter directly'
+                                .tr(context)
+                            : null,
+                      ),
+                      validator: (v) {
+                        if (v == null || v.isEmpty) {
+                          return 'Enter an amount'.tr(context);
+                        }
+                        final amount = double.tryParse(v);
+                        if (amount == null) return 'Invalid number'.tr(context);
+                        if (amount <= 0) {
+                          return 'Must be greater than 0'.tr(context);
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    _buildQuickAmounts(),
                     const SizedBox(height: 12),
+
+                    // ── Subcategories breakdown if any
+                    if (_selectedCategoryId != null &&
+                        vm.subCategoriesFor(_selectedCategoryId!).isNotEmpty) ...[
+                      _buildSubcategoriesSection(
+                        vm.subCategoriesFor(_selectedCategoryId!),
+                        vm,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // ── Planning hints
+                    if (_hintLines(vm, context).isNotEmpty) ...[
+                      _buildHints(vm, context),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // ── Note
+                    TextFormField(
+                      controller: _noteController,
+                      decoration: InputDecoration(
+                        labelText: 'Note (optional)'.tr(context),
+                        prefixIcon: const Icon(Icons.note_outlined),
+                      ),
+                      maxLines: 2,
+                    ),
+                    const SizedBox(height: 20),
+
+                    // ── Submit
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _submit,
+                        child: Text(_isEditing
+                            ? 'Update Budget'.tr(context)
+                            : 'Save Budget'.tr(context)),
+                      ),
+                    ),
                   ],
-
-                  // ── Note
-                  TextFormField(
-                    controller: _noteController,
-                    decoration: InputDecoration(
-                      labelText: 'Note (optional)'.tr(context),
-                      prefixIcon: const Icon(Icons.note_outlined),
-                    ),
-                    maxLines: 2,
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ── Submit
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _submit,
-                      child: Text(_isEditing
-                          ? 'Update Budget'.tr(context)
-                          : 'Save Budget'.tr(context)),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   Widget _sectionLabel(String text) {
@@ -339,64 +333,56 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
     );
   }
 
-  // ── Month chips (This Month / Next Month / other)
-  Widget _buildMonthChips() {
-    final now = DateTime.now();
-    final current = DateTime(now.year, now.month);
-    final next = DateTime(now.year, now.month + 1);
+  // ── Cycle chips for selected period planning
+  Widget _buildCycleChips(BudgetViewModel vm) {
+    final cycles = vm.persistedCycles.isNotEmpty
+        ? vm.persistedCycles
+            .map((c) => BudgetCycleService.fromPersistedCycle(c))
+            .toList()
+        : [vm.selectedCycle];
 
-    final chips = <({String title, String subtitle, DateTime month})>[
-      (
-        title: 'This Month'.tr(context),
-        subtitle: '${_monthShort[current.month - 1]} ${current.year}',
-        month: current,
-      ),
-      (
-        title: 'Next Month'.tr(context),
-        subtitle: '${_monthShort[next.month - 1]} ${next.year}',
-        month: next,
-      ),
-    ];
-
-    final isPicked =
-        _sameMonth(_selectedMonth, current) || _sameMonth(_selectedMonth, next);
-    if (!isPicked) {
-      chips.add((
-        title: _monthLabel,
-        subtitle: 'Other month'.tr(context),
-        month: _selectedMonth,
-      ));
-    }
-
-    return Row(
-      children: [
-        for (var i = 0; i < chips.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: _ChoiceChip(
-              title: chips[i].title,
-              subtitle: chips[i].subtitle,
-              isSelected: _sameMonth(_selectedMonth, chips[i].month),
-              onTap: () => _changeMonth(chips[i].month),
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: cycles.map((cycle) {
+        final isSelected = _sameCycle(_selectedCycle, cycle);
+        return InkWell(
+          onTap: () => _changeCycle(cycle, vm),
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: isSelected ? AppTheme.primary : AppTheme.softSurfaceOf(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected ? AppTheme.primary : AppTheme.borderOf(context),
+              ),
+            ),
+            child: Text(
+              cycle.label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                color: isSelected ? Colors.white : AppTheme.textPrimary(context),
+              ),
             ),
           ),
-        ],
-      ],
+        );
+      }).toList(),
     );
   }
 
-  bool _sameMonth(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month;
+  bool _sameCycle(CycleDateRange a, CycleDateRange b) =>
+      a.start == b.start && a.end == b.end;
 
-  void _changeMonth(DateTime month) {
-    final vm = context.read<BudgetViewModel>();
+  void _changeCycle(CycleDateRange cycle, BudgetViewModel vm) {
     setState(() {
-      _selectedMonth = DateTime(month.year, month.month);
-      // A category already planned in the new month cannot be picked again.
+      _selectedCycle = cycle;
       if (_selectedCategoryId != null &&
-          vm.isPlanned(
+          vm.isPlannedForCycle(
             _selectedCategoryId!,
-            _selectedMonth,
+            _selectedCycle,
             exceptBudgetId: widget.existing?.id,
           )) {
         _selectedCategoryId = null;
@@ -422,9 +408,9 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
     final allPlanned = all.every(
       (c) =>
           c.id == _selectedCategoryId ||
-          vm.isPlanned(
+          vm.isPlannedForCycle(
             c.id,
-            _selectedMonth,
+            _selectedCycle,
             exceptBudgetId: widget.existing?.id,
           ),
     );
@@ -440,7 +426,7 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
         if (allPlanned && _selectedCategoryId == null) ...[
           const SizedBox(height: 8),
           Text(
-            '${'Every category already has a plan for'.tr(context)} $_monthLabel',
+            '${'Every category already has a plan for'.tr(context)} ${_selectedCycle.label}',
             style: TextStyle(fontSize: 12, color: AppTheme.textSecondary(context)),
           ),
         ],
@@ -449,9 +435,9 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
   }
 
   Widget _categoryChip(Category c, BudgetViewModel vm) {
-    final planned = vm.isPlanned(
+    final planned = vm.isPlannedForCycle(
       c.id,
-      _selectedMonth,
+      _selectedCycle,
       exceptBudgetId: widget.existing?.id,
     );
     final selected = _selectedCategoryId == c.id;
@@ -500,7 +486,7 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
               c.name,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: selected ? FontWeight.bold : FontWeight.w600,
                 color: selected
                     ? Colors.white
                     : disabled
@@ -508,463 +494,239 @@ class _AddBudgetSheetState extends State<AddBudgetSheet> {
                         : AppTheme.textPrimary(context),
               ),
             ),
-            if (disabled) ...[
-              const SizedBox(width: 4),
-              Icon(Icons.check_circle, size: 13, color: Colors.grey.shade400),
-            ],
           ],
         ),
       ),
     );
   }
 
-  // ── Quick amounts
   Widget _buildQuickAmounts() {
-    return Row(
-      children: [
-        Text(
-          'Quick fill'.tr(context),
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textSecondary(context),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final amount in _quickAmounts) ...[
-                  if (amount != _quickAmounts.first) const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () => setState(
-                      () => _amountController.text = amount.toString(),
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppTheme.softSurfaceOf(context),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppTheme.borderOf(context)),
-                      ),
-                      child: Text(
-                        '৳${formatAmount(amount.toDouble())}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.accentOf(context),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Planning hints (spent so far / last month reference)
-  List<String> _hintLines(BudgetViewModel vm, BuildContext context) {
-    final lines = <String>[];
-    final now = DateTime.now();
-    final isCurrentMonth =
-        _selectedMonth.year == now.year && _selectedMonth.month == now.month;
-    final categoryId = _selectedCategoryId;
-    if (categoryId == null) return lines;
-
-    if (isCurrentMonth) {
-      final spent = vm.spentInMonth(categoryId, _selectedMonth);
-      if (spent > 0) {
-        lines.add('৳${formatAmount(spent)} '
-            '${'spent in this category so far'.tr(context)}');
-      }
-    }
-
-    final lastMonth = vm.spentPreviousMonth(categoryId, _selectedMonth);
-    if (lastMonth > 0) {
-      lines.add('${'Last month you spent'.tr(context)} ৳${formatAmount(lastMonth)}');
-      final typed = double.tryParse(_amountController.text);
-      if (typed != null && typed > 0) {
-        final diff = ((typed - lastMonth) / lastMonth) * 100;
-        if (diff >= 5) {
-          lines.add('${'Your plan is'.tr(context)} ${diff.round()}% '
-              '${'higher than last month'.tr(context)}');
-        } else if (diff <= -5) {
-          lines.add('${'Your plan is'.tr(context)} ${diff.abs().round()}% '
-              '${'lower than last month'.tr(context)}');
-        }
-      }
-    }
-
-    return lines;
-  }
-
-  Widget _buildHints(BudgetViewModel vm, BuildContext context) {
-    final lines = _hintLines(vm, context);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.softSurfaceOf(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.history, size: 16, color: AppTheme.accentOf(context)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < lines.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 3),
-                  Text(
-                    lines[i],
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary(context),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
+        children: _quickAmounts.map((amt) {
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: OutlinedButton(
+              onPressed: () {
+                _amountController.text = amt.toString();
+                _recalculateTotalFromSubs();
+              },
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                side: BorderSide(color: AppTheme.borderOf(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: Text(
+                '৳${formatAmount(amt.toDouble())}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary(context),
+                ),
+              ),
             ),
-          ),
-        ],
+          );
+        }).toList(),
       ),
     );
   }
 
-  String _trimAmount(double v) {
-    return v == v.roundToDouble()
-        ? v.toStringAsFixed(0)
-        : v.toString();
-  }
-
-  Widget _buildSubcategoriesSection(
-      List<Category> subCats, BudgetViewModel vm) {
-    final parentColor = _selectedCategoryColor(vm);
-
+  Widget _buildSubcategoriesSection(List<Category> subCats, BudgetViewModel vm) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _sectionLabel('SUBCATEGORY LIMITS'.tr(context)),
+            _sectionLabel('SUBCATEGORY BREAKDOWN'.tr(context)),
             Text(
-              '${subCats.length} ${'subcategories'.tr(context)}',
+              'Total: ৳${formatAmount(_totalSubcategoriesAmount)}',
               style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textSecondary(context),
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.accentOf(context),
               ),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        Text(
-          'Set limits for each subcategory. The parent total calculates automatically.'
-              .tr(context),
-          style: TextStyle(
-            fontSize: 12,
-            color: AppTheme.textSecondary(context),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Subcategory input rows
-        for (final sub in subCats) ...[
-          _buildSubcategoryInputRow(sub, vm, parentColor),
-          const SizedBox(height: 10),
-        ],
-
-        const SizedBox(height: 6),
-
-        // Total Parent Budget display card
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: AppTheme.softSurfaceOf(context),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppTheme.accentOf(context).withValues(alpha: 0.25),
-              width: 1.5,
-            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppTheme.borderOf(context)),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppTheme.accentOf(context).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.calculate_outlined,
-                    color: AppTheme.accentOf(context), size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            children: subCats.map((sub) {
+              final ctrl = _subControllers[sub.id];
+              if (ctrl == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
                   children: [
-                    Text(
-                      'Total Parent Budget'.tr(context),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary(context),
+                    Expanded(
+                      child: Text(
+                        sub.name,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppTheme.textPrimary(context),
+                        ),
                       ),
                     ),
-                    Text(
-                      'Combined limit of all subcategories'.tr(context),
-                      style: TextStyle(
-                          fontSize: 11.5, color: AppTheme.textSecondary(context)),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 110,
+                      child: TextFormField(
+                        controller: ctrl,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        ],
+                        style: const TextStyle(fontSize: 13),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          hintText: '0',
+                          prefixText: '৳ ',
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              Text(
-                '৳${formatAmount(_totalSubcategoriesAmount)}',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.accentOf(context),
-                ),
-              ),
-            ],
+              );
+            }).toList(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSubcategoryInputRow(
-      Category sub, BudgetViewModel vm, Color parentColor) {
-    final controller = _subControllers.putIfAbsent(
-      sub.id,
-      () => TextEditingController(),
-    );
-    final icon = sub.iconCodePoint != null
-        ? iconDataFromCodePoint(sub.iconCodePoint!)
-        : Icons.label_outline;
-    final subColor =
-        sub.colorValue != null ? Color(sub.colorValue!) : parentColor;
+  List<String> _hintLines(BudgetViewModel vm, context) {
+    if (_selectedCategoryId == null) return [];
+    final lines = <String>[];
+    final cat = vm.categoryById(_selectedCategoryId!);
+    final prev = vm.spentPreviousMonth(_selectedCategoryId!, _selectedCycle.start);
+    if (prev > 0) {
+      lines.add(
+          '${cat?.name ?? 'Category'} spent ৳${formatAmount(prev)} in previous cycle');
+    }
+    return lines;
+  }
 
-    final spentThisMonth =
-        vm.spentInMonthForSubCategory(sub.id, _selectedMonth);
-    final spentLastMonth =
-        vm.spentPreviousMonthForSubCategory(sub.id, _selectedMonth);
-
+  Widget _buildHints(BudgetViewModel vm, context) {
+    final lines = _hintLines(vm, context);
+    if (lines.isEmpty) return const SizedBox.shrink();
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.cardOf(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderOf(context)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: AppTheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: subColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, color: subColor, size: 17),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sub.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary(context),
-                  ),
-                ),
-                if (spentThisMonth > 0)
-                  Text(
-                    '৳${formatAmount(spentThisMonth)} '
-                    '${'spent this month'.tr(context)}',
-                    style: TextStyle(
-                        fontSize: 11, color: AppTheme.textSecondary(context)),
-                  )
-                else if (spentLastMonth > 0)
-                  Text(
-                    '৳${formatAmount(spentLastMonth)} '
-                    '${'last month'.tr(context)}',
-                    style: TextStyle(
-                        fontSize: 11, color: AppTheme.textSecondary(context)),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 120,
-            child: TextFormField(
-              controller: controller,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-              ],
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary(context),
-              ),
-              decoration: InputDecoration(
-                prefixText: '৳ ',
-                prefixStyle: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textSecondary(context),
-                ),
-                hintText: '0',
-                isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: AppTheme.borderOf(context)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide:
-                      BorderSide(color: AppTheme.accentOf(context), width: 1.5),
-                ),
-              ),
-            ),
-          ),
-        ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: lines
+            .map((l) => Row(
+                  children: [
+                    const Icon(Icons.info_outline, size: 14, color: AppTheme.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        l,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppTheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ))
+            .toList(),
       ),
     );
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  String _trimAmount(double val) {
+    if (val == val.roundToDouble()) {
+      return val.toInt().toString();
+    }
+    return val.toStringAsFixed(2);
+  }
 
+  void _submit() async {
     if (_selectedCategoryId == null) {
       setState(() => _categoryError = true);
       return;
     }
+    if (!_formKey.currentState!.validate()) return;
 
     final vm = context.read<BudgetViewModel>();
+    final amount = double.parse(_amountController.text.trim());
     final note = _noteController.text.trim();
-    final parentAmount = double.parse(_amountController.text);
 
+    // Find matching persisted cycle id if any
+    String? matchedCycleId;
+    for (final c in vm.persistedCycles) {
+      final range = BudgetCycleService.fromPersistedCycle(c);
+      if (range.start == _selectedCycle.start) {
+        matchedCycleId = c.id;
+        break;
+      }
+    }
+
+    // 1. Save top-level budget
+    final budget = Budget(
+      id: widget.existing?.id ?? const Uuid().v4(),
+      categoryId: _selectedCategoryId!,
+      year: _selectedCycle.start.year,
+      month: _selectedCycle.start.month,
+      amount: amount,
+      note: note.isEmpty ? null : note,
+      cycleId: matchedCycleId,
+    );
+    await vm.saveBudget(budget);
+
+    // 2. Save subcategory budgets if any
     final subCats = vm.subCategoriesFor(_selectedCategoryId!);
-    final subAmounts = <String, double>{};
+    if (subCats.isNotEmpty) {
+      for (final sub in subCats) {
+        final ctrl = _subControllers[sub.id];
+        if (ctrl == null) continue;
+        final subAmt = double.tryParse(ctrl.text.trim()) ?? 0;
+        if (subAmt > 0) {
+          // Check if sub-budget already exists
+          final existingSubBudgets =
+              vm.subBudgetsForParent(_selectedCategoryId!, _selectedCycle.start);
+          Budget? existingSub;
+          try {
+            existingSub = existingSubBudgets.firstWhere((b) => b.categoryId == sub.id);
+          } catch (_) {}
 
-    for (final sub in subCats) {
-      final ctrl = _subControllers[sub.id];
-      if (ctrl != null) {
-        final amt = double.tryParse(ctrl.text.trim());
-        if (amt != null && amt > 0) {
-          subAmounts[sub.id] = amt;
+          final subBudget = Budget(
+            id: existingSub?.id ?? const Uuid().v4(),
+            categoryId: sub.id,
+            year: _selectedCycle.start.year,
+            month: _selectedCycle.start.month,
+            amount: subAmt,
+            cycleId: matchedCycleId,
+          );
+          await vm.saveBudget(subBudget);
         }
       }
     }
 
-    final parentBudget = Budget(
-      id: widget.existing?.id ?? const Uuid().v4(),
-      categoryId: _selectedCategoryId!,
-      year: _selectedMonth.year,
-      month: _selectedMonth.month,
-      amount: parentAmount,
-      note: note.isEmpty ? null : note,
-    );
-
-    if (subCats.isNotEmpty) {
-      vm.saveBudgetWithSubcategories(
-        parentBudget: parentBudget,
-        subcategoryAmounts: subAmounts,
-      );
-    } else {
-      vm.saveBudget(parentBudget);
-    }
-
+    if (!mounted) return;
     Navigator.pop(context);
-  }
-}
-
-/// Selectable pill used for month and quick choices.
-class _ChoiceChip extends StatelessWidget {
-  const _ChoiceChip({
-    required this.title,
-    required this.subtitle,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: isSelected ? AppTheme.primary : AppTheme.softSurfaceOf(context),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppTheme.primary : AppTheme.borderOf(context),
-          ),
-        ),
-        child: Column(
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: isSelected ? Colors.white : AppTheme.textPrimary(context),
-              ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                color: isSelected ? Colors.white70 : AppTheme.textSecondary(context),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../data/repositories/budget_cycle_repository.dart';
 import '../../../../data/services/budget_cycle_service.dart';
+import '../../../../data/services/database_service.dart';
 import '../../../../data/services/profile_settings_service.dart';
 import '../../../../domain/models/budget_cycle.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -12,7 +16,7 @@ import '../../../core/widgets/app_snackbar.dart';
 import '../../budgets/view_models/budget_view_model.dart';
 import '../../home/view_models/home_view_model.dart';
 
-/// Modal bottom sheet for configuring the 3 Budget Cycle modes.
+/// Modal bottom sheet for configuring the 3 Budget Cycle modes with Glass UI tabs.
 class BudgetCycleSettingsSheet extends StatefulWidget {
   const BudgetCycleSettingsSheet({super.key});
 
@@ -47,6 +51,156 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
     });
   }
 
+  Future<void> _generateDummyData() async {
+    final db = await DatabaseService.instance.database;
+    final now = DateTime.now();
+
+    // 1. Insert custom budget cycles
+    final cycle1Id = const Uuid().v4();
+    final cycle2Id = const Uuid().v4();
+
+    final c1Start = now.subtract(const Duration(days: 45));
+    final c1End = now.subtract(const Duration(days: 16));
+    final c2Start = now.subtract(const Duration(days: 15));
+
+    await db.insert(
+      'budget_cycles',
+      {
+        'id': cycle1Id,
+        'mode': 'custom',
+        'start_date': c1Start.millisecondsSinceEpoch,
+        'end_date': c1End.millisecondsSinceEpoch,
+        'fixed_start_day': null,
+        'is_active': 0,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    await db.insert(
+      'budget_cycles',
+      {
+        'id': cycle2Id,
+        'mode': 'custom',
+        'start_date': c2Start.millisecondsSinceEpoch,
+        'end_date': null,
+        'fixed_start_day': null,
+        'is_active': 1,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    // 2. Insert dummy transactions (Income & Expense)
+    final txs = [
+      {
+        'id': const Uuid().v4(),
+        'amount': 60000.0,
+        'type': 'income',
+        'category_id': 'inc_salary',
+        'sub_category_id': 'inc_salary_basic',
+        'date': c1Start.add(const Duration(days: 2)).millisecondsSinceEpoch,
+        'note': 'Monthly Salary (Cycle 1)',
+      },
+      {
+        'id': const Uuid().v4(),
+        'amount': 18000.0,
+        'type': 'expense',
+        'category_id': 'exp_house',
+        'sub_category_id': 'exp_house_rent',
+        'date': c1Start.add(const Duration(days: 5)).millisecondsSinceEpoch,
+        'note': 'House Rent (Cycle 1)',
+      },
+      {
+        'id': const Uuid().v4(),
+        'amount': 8500.0,
+        'type': 'expense',
+        'category_id': 'exp_house',
+        'sub_category_id': 'exp_house_grocery',
+        'date': c1Start.add(const Duration(days: 10)).millisecondsSinceEpoch,
+        'note': 'Monthly Grocery (Cycle 1)',
+      },
+      {
+        'id': const Uuid().v4(),
+        'amount': 65000.0,
+        'type': 'income',
+        'category_id': 'inc_salary',
+        'sub_category_id': 'inc_salary_basic',
+        'date': c2Start.add(const Duration(days: 1)).millisecondsSinceEpoch,
+        'note': 'Monthly Salary (Cycle 2)',
+      },
+      {
+        'id': const Uuid().v4(),
+        'amount': 18000.0,
+        'type': 'expense',
+        'category_id': 'exp_house',
+        'sub_category_id': 'exp_house_rent',
+        'date': c2Start.add(const Duration(days: 3)).millisecondsSinceEpoch,
+        'note': 'House Rent (Cycle 2)',
+      },
+      {
+        'id': const Uuid().v4(),
+        'amount': 9200.0,
+        'type': 'expense',
+        'category_id': 'exp_house',
+        'sub_category_id': 'exp_house_grocery',
+        'date': c2Start.add(const Duration(days: 6)).millisecondsSinceEpoch,
+        'note': 'Grocery & Vegetables (Cycle 2)',
+      },
+      {
+        'id': const Uuid().v4(),
+        'amount': 3500.0,
+        'type': 'expense',
+        'category_id': 'exp_house',
+        'sub_category_id': 'exp_house_bills',
+        'date': c2Start.add(const Duration(days: 8)).millisecondsSinceEpoch,
+        'note': 'Electricity & Gas Bill',
+      },
+    ];
+
+    for (final t in txs) {
+      await db.insert('transactions', t,
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+
+    // 3. Insert budgets for cycles
+    await db.insert(
+      'budgets',
+      {
+        'id': const Uuid().v4(),
+        'category_id': 'exp_house',
+        'year': c1Start.year,
+        'month': c1Start.month,
+        'amount': 30000.0,
+        'note': 'House Budget Cycle 1',
+        'cycle_id': cycle1Id,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    await db.insert(
+      'budgets',
+      {
+        'id': const Uuid().v4(),
+        'category_id': 'exp_house',
+        'year': c2Start.year,
+        'month': c2Start.month,
+        'amount': 35000.0,
+        'note': 'House Budget Cycle 2',
+        'cycle_id': cycle2Id,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+
+    if (!mounted) return;
+    context.read<HomeViewModel>().init();
+    context.read<BudgetViewModel>().init();
+    await _loadCycles();
+    showAppSnackBar(
+      context,
+      'Dummy test data and cycles generated successfully!',
+      tone: AppSnackBarTone.success,
+    );
+  }
+
   Future<void> _saveFixedDay() async {
     await _settings.setCycleMode(CycleMode.fixedDay);
     await _settings.setFixedCycleStartDay(_startDay);
@@ -57,6 +211,18 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
     showAppSnackBar(
       context,
       'Budget cycle set to fixed day ($_startDay)'.tr(context),
+      tone: AppSnackBarTone.success,
+    );
+  }
+
+  Future<void> _switchToFixedDayMode() async {
+    await _settings.setCycleMode(CycleMode.fixedDay);
+    if (!mounted) return;
+    context.read<HomeViewModel>().onCycleSettingsChanged();
+    setState(() => _selectedMode = CycleMode.fixedDay);
+    showAppSnackBar(
+      context,
+      'Budget cycle mode set to "Fixed Day"'.tr(context),
       tone: AppSnackBarTone.success,
     );
   }
@@ -362,7 +528,7 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
                   : ListView(
                       padding: const EdgeInsets.all(18),
                       children: [
-                        // ── Segmented cycle mode selector
+                        // ── Segmented cycle mode selector (Glass UI)
                         _buildModeSelector(),
                         const SizedBox(height: 20),
 
@@ -390,60 +556,87 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
   }
 
   Widget _buildModeSelector() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppTheme.softSurfaceOf(context),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: CycleMode.values.map((mode) {
-          final isSelected = _selectedMode == mode;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() => _selectedMode = mode);
-                if (mode == CycleMode.salaryTriggered) {
-                  _switchToSalaryMode();
-                } else if (mode == CycleMode.custom) {
-                  _switchToCustomMode();
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppTheme.primary
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AppTheme.primary.withValues(alpha: 0.3),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Text(
-                  mode.shortLabel.tr(context),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight:
-                        isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected
-                        ? Colors.white
-                        : AppTheme.textSecondary(context),
+    final modes = [
+      (mode: CycleMode.fixedDay, label: 'Fixed Day'.tr(context), icon: Icons.calendar_today_rounded),
+      (mode: CycleMode.salaryTriggered, label: 'Salary'.tr(context), icon: Icons.account_balance_wallet_rounded),
+      (mode: CycleMode.custom, label: 'Custom'.tr(context), icon: Icons.date_range_rounded),
+    ];
+
+    const inset = 4.0;
+    final activeIndex = modes.indexWhere((m) => m.mode == _selectedMode);
+    final accent = AppTheme.primary;
+    final muted = AppTheme.textSecondary(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tabWidth = (constraints.maxWidth - inset * 2) / modes.length;
+
+        return Container(
+          height: 50,
+          padding: const EdgeInsets.all(inset),
+          decoration: BoxDecoration(
+            color: AppTheme.softSurfaceOf(context),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppTheme.borderOf(context).withValues(alpha: 0.6),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 380),
+                  curve: const Cubic(0.34, 1.28, 0.64, 1.0),
+                  left: inset + activeIndex * tabWidth,
+                  top: inset,
+                  bottom: inset,
+                  width: tabWidth,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: accent.withValues(alpha: 0.32),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                Row(
+                  children: [
+                    for (final tab in modes)
+                      Expanded(
+                        child: _ModeTab(
+                          label: tab.label,
+                          icon: tab.icon,
+                          isSelected: tab.mode == _selectedMode,
+                          mutedColor: muted,
+                          onTap: () {
+                            HapticFeedback.selectionClick().ignore();
+                            setState(() => _selectedMode = tab.mode);
+                            if (tab.mode == CycleMode.fixedDay) {
+                              _switchToFixedDayMode();
+                            } else if (tab.mode == CycleMode.salaryTriggered) {
+                              _switchToSalaryMode();
+                            } else if (tab.mode == CycleMode.custom) {
+                              _switchToCustomMode();
+                            }
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          );
-        }).toList(),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -746,6 +939,26 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
             color: AppTheme.textSecondary(context),
           ),
         ),
+        const SizedBox(height: 12),
+
+        // 🧪 Generate Dummy Test Data Button
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _generateDummyData,
+            icon: const Icon(Icons.bug_report_outlined, color: AppTheme.primary),
+            label: const Text('🧪 Generate Dummy Test Data & Cycles'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.primary,
+              side: const BorderSide(color: AppTheme.primary),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+
         if (hasGaps) ...[
           const SizedBox(height: 12),
           Container(
@@ -796,7 +1009,7 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _cycles.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (ctx, index) {
               final c = _cycles[index];
               final label = BudgetCycleService.fromPersistedCycle(c).label;
@@ -843,6 +1056,65 @@ class _BudgetCycleSettingsSheetState extends State<BudgetCycleSettingsSheet> {
             },
           ),
       ],
+    );
+  }
+}
+
+/// Glass UI Tab for Mode Selector
+class _ModeTab extends StatelessWidget {
+  const _ModeTab({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.mutedColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final Color mutedColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: AnimatedScale(
+            scale: isSelected ? 1.0 : 0.94,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  color: isSelected ? Colors.white : mutedColor,
+                  size: 16,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected ? Colors.white : mutedColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

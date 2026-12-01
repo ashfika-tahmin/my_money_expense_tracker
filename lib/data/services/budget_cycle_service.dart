@@ -136,17 +136,13 @@ class BudgetCycleService {
   // ──────────────────────────────────────────────────────────────────────────
 
   static final DateFormat _dayMonth = DateFormat('d MMM');
-  static final DateFormat _dayMonthYear = DateFormat('d MMM yyyy');
 
-  /// Returns a human-readable label like "25 Nov – 24 Dec 2026".
+  /// Returns a human-readable label like "26 Nov – 29 Dec".
   static String _formatLabel(DateTime start, DateTime? end) {
     if (end == null) {
       return '${_dayMonth.format(start)} – present';
     }
-    final sameYear = start.year == end.year;
-    final startStr =
-        sameYear ? _dayMonth.format(start) : _dayMonthYear.format(start);
-    return '$startStr – ${_dayMonthYear.format(end)}';
+    return '${_dayMonth.format(start)} – ${_dayMonth.format(end)}';
   }
 
   /// Public label builder (used by UI that only has a [CycleDateRange]).

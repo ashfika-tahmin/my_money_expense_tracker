@@ -20,6 +20,17 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 
+// Escape hatch for intentional unsigned-for-store builds (local smoke tests):
+//   ALLOW_DEBUG_SIGNING=true flutter build apk --release
+//   ./gradlew assembleRelease -PallowDebugSigning=true
+//   touch android/allow-debug-signing   (persistent local flag; gitignored)
+// The file flag exists because the Gradle daemon does not always inherit the
+// client's environment.
+val allowDebugSigning: Boolean =
+    (findProperty("allowDebugSigning") as String?)?.toBoolean() == true ||
+        System.getenv("ALLOW_DEBUG_SIGNING") == "true" ||
+        rootProject.file("allow-debug-signing").exists()
+
 android {
     namespace = "com.amit.expensetracker"
     compileSdk = 36
@@ -59,14 +70,55 @@ android {
 
     buildTypes {
         release {
-            // Sign with the release keystore when android/key.properties exists,
-            // otherwise fall back to the debug keys so `flutter run --release` works.
+            // Shrink and obfuscate the bytecode: smaller artifacts, and far
+            // harder to reverse-engineer than a plain release build.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+
+            // Sign with the release keystore when android/key.properties exists.
+            // Missing keystore no longer silently falls back to the debug key:
+            // release-packaging tasks fail instead (see taskGraph check below).
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// Refuse to produce a release artifact signed with the debug keystore.
+// Runs at execution time (not configuration time) so Gradle sync and plain
+// `flutter run` for developers without the keystore keep working.
+gradle.taskGraph.whenReady {
+    val packagingRelease = allTasks.any { task ->
+        Regex("^(assemble|bundle|package|install).*Release$").matches(task.name)
+    }
+    if (packagingRelease && !hasReleaseKeystore && !allowDebugSigning) {
+        throw GradleException(
+            """
+            |
+            |Release build aborted: signing credentials are missing.
+            |
+            |  Expected: android/key.properties  (gitignored) pointing at upload-keystore.jks
+            |  Expected: android/app/upload-keystore.jks
+            |
+            |Without them this artifact would be signed with the DEBUG keystore and
+            |could not be uploaded to the Play Store.
+            |
+            |  - New machine / CI: restore the keystore from your secure backup (see
+            |    docs/RELEASE.md) and recreate android/key.properties.
+            |  - Intentional local smoke test without the keystore:
+            |      ALLOW_DEBUG_SIGNING=true flutter build apk --release
+            |      (direct Gradle: ./gradlew assembleRelease -PallowDebugSigning=true)
+            |      (persistent: touch android/allow-debug-signing)
+            |
+            """.trimMargin(),
+        )
     }
 }
 

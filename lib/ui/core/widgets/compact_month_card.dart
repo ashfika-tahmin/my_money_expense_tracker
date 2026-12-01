@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:expense_tracker/l10n/app_localizations.dart';
+import '../../../data/repositories/budget_cycle_repository.dart';
+import '../../../data/services/budget_cycle_service.dart';
+import '../../../data/services/profile_settings_service.dart';
+import '../../../domain/models/budget_cycle.dart';
 import '../theme/app_theme.dart';
 
-/// A compact month-selector card styled exactly as the user's reference:
+/// A compact cycle-selector card styled exactly as the user's reference:
 /// ```
 ///     2026
-///    Oct ˅
+///    26 Nov – 29 Dec ˅
 /// ```
-/// Compact, space-saving, and opens an intuitive month-year bottom sheet on tap.
+/// Opens a period cycle selection bottom sheet on tap.
 class CompactMonthCard extends StatelessWidget {
   const CompactMonthCard({
     super.key,
@@ -31,11 +35,6 @@ class CompactMonthCard extends StatelessWidget {
   final Color? textColor;
   final Color? yearColor;
   final String? cycleLabel;
-
-  static const List<String> _shortMonths = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +66,7 @@ class CompactMonthCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Year in smaller font at the top (Requirement 1 & Reference)
+            // Year in smaller font at the top
             Text(
               '${selectedMonth.year}',
               style: TextStyle(
@@ -79,15 +78,14 @@ class CompactMonthCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 1),
-            // Month or Cycle with dropdown arrow (Reference: Oct ˅)
+            // Cycle period label with dropdown arrow
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  cycleLabel ??
-                      _shortMonths[selectedMonth.month - 1].tr(context),
+                  cycleLabel ?? '${selectedMonth.day} ${selectedMonth.month}',
                   style: TextStyle(
-                    fontSize: cycleLabel != null ? 13 : 16,
+                    fontSize: 13,
                     fontWeight: FontWeight.bold,
                     color: effectiveText,
                     height: 1.1,
@@ -120,7 +118,7 @@ class CompactMonthCard extends StatelessWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             onPressed: onPrevious,
-            tooltip: 'Previous Month'.tr(context),
+            tooltip: 'Previous Period'.tr(context),
           ),
         card,
         if (onNext != null)
@@ -129,121 +127,168 @@ class CompactMonthCard extends StatelessWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             onPressed: onNext,
-            tooltip: 'Next Month'.tr(context),
+            tooltip: 'Next Period'.tr(context),
           ),
       ],
     );
   }
 
   Future<void> _showMonthPickerSheet(BuildContext context) async {
-    int tempYear = selectedMonth.year;
+    final cycleRepo = BudgetCycleRepository();
+    final cycles = await cycleRepo.getAllCycles();
+    final settings = ProfileSettingsService.instance;
+    List<CycleDateRange> displayCycles = [];
+
+    if (cycles.isNotEmpty) {
+      displayCycles = cycles
+          .map((c) => BudgetCycleService.fromPersistedCycle(c))
+          .toList();
+    } else {
+      // Generate last 6 months of fixed day or monthly cycles if none persisted
+      final now = DateTime.now();
+      for (int i = 0; i < 6; i++) {
+        final dt = DateTime(now.year, now.month - i, 1);
+        if (settings.cycleMode == CycleMode.fixedDay) {
+          displayCycles.add(
+              BudgetCycleService.fixedDayCycleFor(dt, settings.fixedCycleStartDay));
+        } else {
+          final start = DateTime(dt.year, dt.month, 1);
+          final end = DateTime(dt.year, dt.month + 1, 0);
+          displayCycles.add(
+            CycleDateRange(
+              start: start,
+              end: end,
+              label: BudgetCycleService.formatCycleLabel(start, end),
+            ),
+          );
+        }
+      }
+    }
+
+    if (!context.mounted) return;
 
     await showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.cardOf(context),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  const SizedBox(height: 12),
-                  // Year navigation row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded, size: 28),
-                        onPressed: () =>
-                            setModalState(() => tempYear = tempYear - 1),
-                      ),
-                      Text(
-                        '$tempYear',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textPrimary(context),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right_rounded, size: 28),
-                        onPressed: () =>
-                            setModalState(() => tempYear = tempYear + 1),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 20),
-                  // Months Grid (4 columns x 3 rows)
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 1.8,
-                    ),
-                    itemCount: 12,
-                    itemBuilder: (ctx, idx) {
-                      final monthNum = idx + 1;
-                      final isCurrent = selectedMonth.year == tempYear &&
-                          selectedMonth.month == monthNum;
-                      return InkWell(
-                        onTap: () {
-                          onMonthChanged(DateTime(tempYear, monthNum));
-                          Navigator.pop(ctx);
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          decoration: BoxDecoration(
-                            color: isCurrent
-                                ? AppTheme.accentOf(context)
-                                : AppTheme.softSurfaceOf(context),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: isCurrent
-                                  ? AppTheme.accentOf(context)
-                                  : AppTheme.borderOf(context),
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            _shortMonths[idx].tr(context),
-                            style: TextStyle(
-                              color: isCurrent
-                                  ? (AppTheme.isDark(context)
-                                      ? AppTheme.primaryDark
-                                      : Colors.white)
-                                  : AppTheme.textPrimary(context),
-                              fontWeight: isCurrent
-                                  ? FontWeight.bold
-                                  : FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                ),
               ),
-            );
-          },
+              const SizedBox(height: 16),
+              Text(
+                'Select Budget Period Cycle'.tr(ctx),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textPrimary(ctx),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Choose a cycle period to view budgets and transactions'.tr(ctx),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondary(ctx),
+                ),
+              ),
+              const SizedBox(height: 16),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.5,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: displayCycles.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final c = displayCycles[index];
+                    final isSelected = cycleLabel == c.label;
+                    return InkWell(
+                      onTap: () {
+                        onMonthChanged(c.start);
+                        Navigator.pop(ctx);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppTheme.primary.withValues(alpha: 0.12)
+                              : AppTheme.softSurfaceOf(ctx),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.primary
+                                : AppTheme.borderOf(ctx),
+                            width: isSelected ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isSelected
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_off,
+                              color: isSelected ? AppTheme.primary : Colors.grey,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                c.label,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.w600,
+                                  color: isSelected
+                                      ? AppTheme.primary
+                                      : AppTheme.textPrimary(ctx),
+                                ),
+                              ),
+                            ),
+                            if (c.end == null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.shade100,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Active',
+                                  style: TextStyle(
+                                    color: Colors.green,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

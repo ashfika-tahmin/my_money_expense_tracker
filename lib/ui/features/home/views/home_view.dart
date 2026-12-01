@@ -29,6 +29,8 @@ class HomeView extends StatefulWidget {
 }
 
 class _HomeViewState extends State<HomeView> {
+  bool _balanceHidden = ProfileSettingsService.instance.balanceHidden;
+
   @override
   void initState() {
     super.initState();
@@ -195,6 +197,11 @@ class _HomeViewState extends State<HomeView> {
                   income: vm.totalIncome,
                   expense: vm.totalExpense,
                   other: vm.totalOther,
+                  hidden: _balanceHidden,
+                  onToggleHidden: (isHidden) {
+                    setState(() => _balanceHidden = isHidden);
+                    ProfileSettingsService.instance.setBalanceHidden(isHidden);
+                  },
                 ),
               ),
 
@@ -211,7 +218,7 @@ class _HomeViewState extends State<HomeView> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Recent Transactions'.tr(context),
+                        'Recent Activity'.tr(context),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,

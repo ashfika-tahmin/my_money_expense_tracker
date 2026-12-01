@@ -79,6 +79,7 @@ class HomeViewModel extends ChangeNotifier {
   // ── Cycle navigation
   void setSelectedCycle(CycleDateRange cycle) {
     _selectedCycle = cycle;
+    ProfileSettingsService.instance.setLastSelectedCycleStart(cycle.start);
     _recalcTotals();
     notifyListeners();
   }
@@ -337,6 +338,24 @@ class HomeViewModel extends ChangeNotifier {
   /// Builds a [CycleDateRange] for "right now" based on the current settings.
   CycleDateRange _buildCurrentCycle() {
     final settings = ProfileSettingsService.instance;
+    final lastStart = settings.lastSelectedCycleStart;
+    if (lastStart != null) {
+      switch (settings.cycleMode) {
+        case CycleMode.fixedDay:
+          return BudgetCycleService.fixedDayCycleFor(lastStart, settings.fixedCycleStartDay);
+        case CycleMode.salaryTriggered:
+        case CycleMode.custom:
+          final matching = _persistedCycles
+              .where((c) =>
+                  DateTime(c.startDate.year, c.startDate.month, c.startDate.day) ==
+                  DateTime(lastStart.year, lastStart.month, lastStart.day))
+              .toList();
+          if (matching.isNotEmpty) {
+            return BudgetCycleService.fromPersistedCycle(matching.first);
+          }
+      }
+    }
+
     switch (settings.cycleMode) {
       case CycleMode.fixedDay:
         return BudgetCycleService.fixedDayCurrent(settings.fixedCycleStartDay);

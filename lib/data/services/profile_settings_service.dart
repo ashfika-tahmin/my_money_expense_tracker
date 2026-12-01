@@ -50,6 +50,8 @@ class ProfileSettingsService {
   static const String _languageKey = 'profile_language_code';
   static const String _imagePathKey = 'profile_image_path';
   static const String _lastSyncKey = 'profile_last_sync';
+  static const String _balanceHiddenKey = 'profile_balance_hidden';
+  static const String _lastCycleStartKey = 'profile_last_cycle_start';
 
   SharedPreferences? _prefs;
   Future<void>? _initFuture;
@@ -68,6 +70,8 @@ class ProfileSettingsService {
   String languageCode = 'en';
   String? profileImagePath;
   String? lastSyncLabel;
+  bool balanceHidden = false;
+  DateTime? lastSelectedCycleStart;
 
   /// Safe to call repeatedly; loading happens only once.
   Future<void> init() => _initFuture ??= _load();
@@ -111,6 +115,11 @@ class ProfileSettingsService {
     }
     profileImagePath = prefs.getString(_imagePathKey);
     lastSyncLabel = prefs.getString(_lastSyncKey);
+    balanceHidden = prefs.getBool(_balanceHiddenKey) ?? false;
+    final savedCycleStart = prefs.getInt(_lastCycleStartKey);
+    if (savedCycleStart != null) {
+      lastSelectedCycleStart = DateTime.fromMillisecondsSinceEpoch(savedCycleStart);
+    }
   }
 
   CurrencyOption get currency => currencies.firstWhere(
@@ -141,6 +150,11 @@ class ProfileSettingsService {
     await (await _prefsAfterInit()).setInt(_cycleStartDayKey, fixedCycleStartDay);
   }
 
+  Future<void> setLastSelectedCycleStart(DateTime start) async {
+    lastSelectedCycleStart = start;
+    await (await _prefsAfterInit()).setInt(_lastCycleStartKey, start.millisecondsSinceEpoch);
+  }
+
   Future<void> setNumberFormat(NumberFormatStyle style) async {
     numberFormat = style;
     await (await _prefsAfterInit()).setString(_numberFormatKey, style.name);
@@ -169,6 +183,11 @@ class ProfileSettingsService {
     } else {
       await prefs.setString(_imagePathKey, path);
     }
+  }
+
+  Future<void> setBalanceHidden(bool hidden) async {
+    balanceHidden = hidden;
+    await (await _prefsAfterInit()).setBool(_balanceHiddenKey, hidden);
   }
 
   Future<void> markSyncedNow() async {

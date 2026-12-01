@@ -111,6 +111,24 @@ class BudgetViewModel extends ChangeNotifier {
 
   CycleDateRange _buildCurrentCycle() {
     final settings = ProfileSettingsService.instance;
+    final lastStart = settings.lastSelectedCycleStart;
+    if (lastStart != null) {
+      switch (settings.cycleMode) {
+        case CycleMode.fixedDay:
+          return BudgetCycleService.fixedDayCycleFor(lastStart, settings.fixedCycleStartDay);
+        case CycleMode.salaryTriggered:
+        case CycleMode.custom:
+          final matching = _persistedCycles
+              .where((c) =>
+                  DateTime(c.startDate.year, c.startDate.month, c.startDate.day) ==
+                  DateTime(lastStart.year, lastStart.month, lastStart.day))
+              .toList();
+          if (matching.isNotEmpty) {
+            return BudgetCycleService.fromPersistedCycle(matching.first);
+          }
+      }
+    }
+
     switch (settings.cycleMode) {
       case CycleMode.fixedDay:
         return BudgetCycleService.fixedDayCurrent(settings.fixedCycleStartDay);
@@ -135,6 +153,7 @@ class BudgetViewModel extends ChangeNotifier {
   void setSelectedCycle(CycleDateRange cycle) {
     _selectedCycle = cycle;
     _selectedMonth = DateTime(cycle.start.year, cycle.start.month);
+    ProfileSettingsService.instance.setLastSelectedCycleStart(cycle.start);
     notifyListeners();
   }
 
@@ -446,6 +465,15 @@ class BudgetViewModel extends ChangeNotifier {
   bool isPlanned(String categoryId, DateTime month, {String? exceptBudgetId}) {
     return _plannedCategoryIds(month, exceptBudgetId: exceptBudgetId)
         .contains(categoryId);
+  }
+
+  /// Whether [categoryId] already has a budget for [cycle].
+  bool isPlannedForCycle(String categoryId, CycleDateRange cycle, {String? exceptBudgetId}) {
+    final m = DateTime(cycle.start.year, cycle.start.month);
+    return _budgets.any((b) =>
+        b.id != exceptBudgetId &&
+        b.categoryId == categoryId &&
+        _budgetMatchesCycleOrMonth(b, cycle, m));
   }
 
   /// Categories with spending in [month] but no budget yet, busiest first.

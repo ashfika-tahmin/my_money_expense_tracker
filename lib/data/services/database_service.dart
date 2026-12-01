@@ -76,7 +76,7 @@ class DatabaseService {
       // Rebuild budgets table to replace UNIQUE(category_id, year, month)
       // with cycle-aware unique indexes (multiple cycles can occur in the same calendar month).
       await db.execute('''
-        CREATE TABLE budgets_new (
+        CREATE TABLE IF NOT EXISTS budgets_new (
           id TEXT PRIMARY KEY,
           category_id TEXT NOT NULL,
           year INTEGER NOT NULL,
@@ -92,7 +92,7 @@ class DatabaseService {
         INSERT OR IGNORE INTO budgets_new (id, category_id, year, month, amount, note, cycle_id)
         SELECT id, category_id, year, month, amount, note, cycle_id FROM budgets
       ''');
-      await db.execute('DROP TABLE budgets');
+      await db.execute('DROP TABLE IF EXISTS budgets');
       await db.execute('ALTER TABLE budgets_new RENAME TO budgets');
       await db.execute('''
         CREATE UNIQUE INDEX IF NOT EXISTS idx_budgets_category_cycle
@@ -110,7 +110,7 @@ class DatabaseService {
   /// One budget row per category per cycle.
   Future<void> _createBudgetsTable(Database db) async {
     await db.execute('''
-      CREATE TABLE budgets (
+      CREATE TABLE IF NOT EXISTS budgets (
         id TEXT PRIMARY KEY,
         category_id TEXT NOT NULL,
         year INTEGER NOT NULL,
@@ -137,7 +137,7 @@ class DatabaseService {
   /// Stores persisted cycles for salaryTriggered and custom modes.
   Future<void> _createBudgetCyclesTable(Database db) async {
     await db.execute('''
-      CREATE TABLE budget_cycles (
+      CREATE TABLE IF NOT EXISTS budget_cycles (
         id TEXT PRIMARY KEY,
         mode TEXT NOT NULL,
         start_date INTEGER NOT NULL,

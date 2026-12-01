@@ -16,6 +16,7 @@ import '../widgets/category_rank_list.dart';
 import '../widgets/cumulative_line_chart.dart';
 import '../widgets/daily_bar_chart.dart';
 import '../widgets/monthly_comparison_chart.dart';
+import '../widgets/weekly_spending_curve_card.dart';
 
 /// Analytics screen with a category donut, daily bars, a cumulative trend line,
 /// a six-month income/expense comparison and a ranked category breakdown.
@@ -191,8 +192,14 @@ class _AnalyticsViewState extends State<AnalyticsView>
           total: grandTotal,
           dailyAverage: dailyAverage,
           count: txList.length,
-          topCategory: slices.first.name,
+          topCategory: slices.isNotEmpty ? slices.first.name : '-',
           color: accent,
+        ),
+        const SizedBox(height: 14),
+
+        WeeklySpendingCurveCard(
+          transactions: txList,
+          selectedMonth: selectedMonth,
         ),
         const SizedBox(height: 14),
 
@@ -263,30 +270,41 @@ class _AnalyticsViewState extends State<AnalyticsView>
   Widget _buildEmptyState(TransactionType type, DateTime selectedMonth) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.pie_chart_outline_rounded,
-                size: 64, color: AppTheme.textSecondary(context)),
-            const SizedBox(height: 14),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.bar_chart_rounded,
+                size: 32,
+                color: Colors.grey.shade400,
+              ),
+            ),
+            const SizedBox(height: 16),
             Text(
-              'No ${type.label.tr(context)} in ${_shortMonths[selectedMonth.month - 1]} ${selectedMonth.year}'
-                  .tr(context),
-              textAlign: TextAlign.center,
+              'No ${type.label.toLowerCase()} data for this period'.tr(context),
               style: TextStyle(
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.bold,
                 color: AppTheme.textPrimary(context),
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'Transactions added under ${type.label.tr(context)} will show a graphical breakdown here.'
+              'Transactions for this cycle will appear here as you log them'
                   .tr(context),
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 13, color: AppTheme.textSecondary(context)),
+                fontSize: 13,
+                color: AppTheme.textSecondary(context),
+              ),
             ),
           ],
         ),
@@ -294,13 +312,17 @@ class _AnalyticsViewState extends State<AnalyticsView>
     );
   }
 
-  String _categoryName(BuildContext context, HomeViewModel vm, String id) =>
-      vm.categoryById(id)?.name ?? 'Other'.tr(context);
+  String _categoryName(BuildContext context, HomeViewModel vm, String id) {
+    final cat = vm.categoryById(id);
+    return cat?.name ?? 'Unassigned'.tr(context);
+  }
 
   IconData _categoryIcon(HomeViewModel vm, String id) {
     final cat = vm.categoryById(id);
-    final code = cat?.iconCodePoint;
-    return code != null ? iconDataFromCodePoint(code) : Icons.receipt_long;
+    if (cat?.iconCodePoint != null) {
+      return iconDataFromCodePoint(cat!.iconCodePoint!);
+    }
+    return Icons.label;
   }
 }
 
@@ -320,11 +342,14 @@ class _LegendDot extends StatelessWidget {
           height: 8,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 5),
         Text(
           label,
           style: TextStyle(
-              fontSize: 10.5, color: AppTheme.textSecondary(context)),
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textSecondary(context),
+          ),
         ),
       ],
     );

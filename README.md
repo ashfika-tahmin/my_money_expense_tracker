@@ -15,3 +15,15 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+## Releasing
+
+See [docs/RELEASE.md](docs/RELEASE.md). Quick version:
+
+```sh
+scripts/build_release.sh          # analyze + test + obfuscated, minified AAB
+```
+
+Release builds are minified/obfuscated (R8 + `--obfuscate`) and **fail if the
+release keystore is missing** — back the keystore up off-machine first, as
+described in the doc.

@@ -5,19 +5,54 @@ import '../theme/app_theme.dart';
 import '../utils/icon_utils.dart';
 
 /// Displays income, expense, and balance summary cards.
-class SummaryCard extends StatelessWidget {
+///
+/// Tapping the eye icon next to "Current Balance" toggles privacy mode,
+/// replacing all amounts with •••• and persisting the preference.
+class SummaryCard extends StatefulWidget {
   const SummaryCard({
     super.key,
     required this.income,
     required this.expense,
     required this.other,
+    this.hidden = false,
+    this.onToggleHidden,
   });
 
   final double income;
   final double expense;
   final double other;
+  /// Initial hidden state (synced from [ProfileSettingsService]).
+  final bool hidden;
+  /// Called with the new hidden value whenever the user taps the eye icon.
+  final ValueChanged<bool>? onToggleHidden;
 
-  double get balance => income - expense;
+  @override
+  State<SummaryCard> createState() => _SummaryCardState();
+}
+
+class _SummaryCardState extends State<SummaryCard> {
+  late bool _hidden;
+
+  @override
+  void initState() {
+    super.initState();
+    _hidden = widget.hidden;
+  }
+
+  @override
+  void didUpdateWidget(SummaryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.hidden != widget.hidden) {
+      _hidden = widget.hidden;
+    }
+  }
+
+  void _toggle() {
+    setState(() => _hidden = !_hidden);
+    widget.onToggleHidden?.call(_hidden);
+  }
+
+  double get _balance => widget.income - widget.expense;
 
   @override
   Widget build(BuildContext context) {
@@ -42,53 +77,73 @@ class SummaryCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           children: [
-            // Current Balance row
-            Column(
+            // ── Current Balance label + eye toggle
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   'Current Balance'.tr(context),
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                     letterSpacing: 0.5,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  _formatAmount(balance),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 25,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: _toggle,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      _hidden
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      key: ValueKey(_hidden),
+                      color: Colors.white60,
+                      size: 18,
+                    ),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 2),
+            // ── Balance amount
+            Text(
+              _hidden ? '••••••' : formatCurrency(_balance),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 25,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
+            ),
             const SizedBox(height: 10),
-            // Income / Expense / Other row
+            // ── Income / Expense / Other tiles
             Row(
               children: [
                 _SummaryTile(
                   label: 'Income'.tr(context),
-                  amount: income,
+                  amount: widget.income,
                   icon: Icons.arrow_downward_rounded,
                   color: const Color(0xFF80DEEA),
+                  hidden: _hidden,
                 ),
                 const SizedBox(width: 8),
                 _SummaryTile(
                   label: 'Expense'.tr(context),
-                  amount: expense,
+                  amount: widget.expense,
                   icon: Icons.arrow_upward_rounded,
                   color: const Color(0xFFFF8A80),
+                  hidden: _hidden,
                 ),
                 const SizedBox(width: 8),
                 _SummaryTile(
                   label: 'Other'.tr(context),
-                  amount: other,
+                  amount: widget.other,
                   icon: Icons.swap_horiz_rounded,
                   color: const Color(0xFFFFD180),
+                  hidden: _hidden,
                 ),
               ],
             ),
@@ -96,10 +151,6 @@ class SummaryCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _formatAmount(double amount) {
-    return formatCurrency(amount);
   }
 }
 
@@ -109,12 +160,14 @@ class _SummaryTile extends StatelessWidget {
     required this.amount,
     required this.icon,
     required this.color,
+    this.hidden = false,
   });
 
   final String label;
   final double amount;
   final IconData icon;
   final Color color;
+  final bool hidden;
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +184,7 @@ class _SummaryTile extends StatelessWidget {
             const SizedBox(height: 2),
             FittedBox(
               child: Text(
-                '৳${_fmt(amount)}',
+                hidden ? '••••' : '৳${_fmt(amount)}',
                 style: TextStyle(
                   color: color,
                   fontWeight: FontWeight.bold,

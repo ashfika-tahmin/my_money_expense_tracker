@@ -549,8 +549,10 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
               color: AppTheme.borderOf(context).withValues(alpha: 0.6),
             ),
           ),
-          child: Stack(
-            children: [
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 380),
                 curve: const Cubic(0.34, 1.28, 0.64, 1.0),
@@ -589,6 +591,7 @@ class _AddTransactionSheetState extends State<AddTransactionSheet>
                 ],
               ),
             ],
+          ),
           ),
         );
       },
@@ -817,17 +820,21 @@ class _TypeTab extends StatelessWidget {
                     size: 16,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 AnimatedDefaultTextStyle(
                   duration: const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
                   style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     color: isSelected ? Colors.white : mutedColor,
                   ),
-                  child: Text(label),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.visible,
+                  ),
                 ),
               ],
             ),

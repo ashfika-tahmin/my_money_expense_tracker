@@ -66,10 +66,10 @@ class _AnalyticsViewState extends State<AnalyticsView>
             const SizedBox(width: 8),
             Text(
               'Analytics'.tr(context),
-              style: TextStyle(
+              style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: 20,
+                fontSize: 18,
               ),
             ),
           ],

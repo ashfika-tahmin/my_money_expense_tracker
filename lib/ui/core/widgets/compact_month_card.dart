@@ -6,12 +6,11 @@ import '../../../data/services/profile_settings_service.dart';
 import '../../../domain/models/budget_cycle.dart';
 import '../theme/app_theme.dart';
 
-/// A compact cycle-selector card styled exactly as the user's reference:
+/// A compact pill-shaped cycle/month selector card styled exactly as the user's reference image:
 /// ```
-///     2026
-///    26 Nov – 29 Dec ˅
+///     ( Nov 2026  v )
 /// ```
-/// Opens a period cycle selection bottom sheet on tap.
+/// Translucent dark green stadium capsule with light mint chevron and white text.
 class CompactMonthCard extends StatelessWidget {
   const CompactMonthCard({
     super.key,
@@ -38,66 +37,46 @@ class CompactMonthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveBg = backgroundColor ?? AppTheme.cardOf(context);
-    final effectiveText = textColor ?? AppTheme.textPrimary(context);
-    final effectiveYear = yearColor ?? AppTheme.textSecondary(context);
+    final displayText = cycleLabel ?? '${selectedMonth.month} ${selectedMonth.year}';
 
     final card = InkWell(
       onTap: () => _showMonthPickerSheet(context),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: effectiveBg,
-          borderRadius: BorderRadius.circular(12),
+          color: backgroundColor ?? const Color(0xFF236143).withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: AppTheme.borderOf(context),
-            width: 1,
+            color: const Color(0xFF6DAF89).withValues(alpha: 0.6),
+            width: 1.1,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 4,
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 6,
               offset: const Offset(0, 2),
             ),
           ],
         ),
-        child: Column(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Year in smaller font at the top
             Text(
-              '${selectedMonth.year}',
+              displayText,
               style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: effectiveYear,
-                letterSpacing: 0.5,
-                height: 1.1,
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: textColor ?? Colors.white,
+                letterSpacing: 0.1,
               ),
             ),
-            const SizedBox(height: 1),
-            // Cycle period label with dropdown arrow
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  cycleLabel ?? '${selectedMonth.day} ${selectedMonth.month}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: effectiveText,
-                    height: 1.1,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: effectiveText,
-                ),
-              ],
+            const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 17,
+              color: textColor ?? const Color(0xFF80E8B8),
             ),
           ],
         ),
@@ -114,18 +93,18 @@ class CompactMonthCard extends StatelessWidget {
       children: [
         if (onPrevious != null)
           IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, size: 22),
+            icon: const Icon(Icons.chevron_left_rounded, size: 20, color: Colors.white),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
             onPressed: onPrevious,
             tooltip: 'Previous Period'.tr(context),
           ),
         card,
         if (onNext != null)
           IconButton(
-            icon: const Icon(Icons.chevron_right_rounded, size: 22),
+            icon: const Icon(Icons.chevron_right_rounded, size: 20, color: Colors.white),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
             onPressed: onNext,
             tooltip: 'Next Period'.tr(context),
           ),

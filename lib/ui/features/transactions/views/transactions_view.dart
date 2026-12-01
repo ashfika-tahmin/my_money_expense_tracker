@@ -9,10 +9,10 @@ import '../../../../data/services/export_service.dart';
 import '../../../../domain/models/category.dart';
 import '../../../../domain/models/transaction.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/icon_utils.dart';
 import '../../../core/widgets/add_transaction_sheet.dart';
 import '../../../core/widgets/app_snackbar.dart';
 import '../../../core/widgets/glass_bottom_bar.dart';
-import '../../../core/widgets/transaction_tile.dart';
 import '../../home/view_models/home_view_model.dart';
 import '../widgets/export_sheet.dart';
 
@@ -89,7 +89,7 @@ class FilterBar extends StatelessWidget {
   }
 }
 
-/// Full transaction history view with type filter and search matching Home page date grouping.
+/// Full transaction history view with previous AppBar layout & reference day-grouped card list.
 class TransactionsView extends StatefulWidget {
   const TransactionsView({super.key});
 
@@ -155,7 +155,6 @@ class _TransactionsViewState extends State<TransactionsView> {
       builder: (_) =>
           _PeriodRangeCard(initial: _customRange ?? _defaultRange()),
     );
-    // Cancel (or tap outside) → no filter is applied.
     if (range == null || !mounted) return;
     setState(() {
       _customRange = range;
@@ -213,7 +212,6 @@ class _TransactionsViewState extends State<TransactionsView> {
       backgroundColor: Colors.transparent,
       builder: (_) => const ExportSheet(),
     );
-    // Sheet dismissed (back / outside tap) → nothing to share, not an error.
     if (file == null || !mounted) return;
     await _shareExport(file);
   }
@@ -222,12 +220,9 @@ class _TransactionsViewState extends State<TransactionsView> {
     try {
       final renderObject = context.findRenderObject();
       final box = renderObject is RenderBox ? renderObject : null;
-      // iPad requires an anchor rectangle for the share popover.
       final origin = (box == null || !box.hasSize)
           ? null
           : box.localToGlobal(Offset.zero) & box.size;
-      // A dismissed share sheet (ShareResultStatus.dismissed) is a normal
-      // outcome, so the result is deliberately not treated as an error.
       await ExportService.instance.shareFile(file, sharePositionOrigin: origin);
     } catch (_) {
       if (!mounted) return;
@@ -244,70 +239,93 @@ class _TransactionsViewState extends State<TransactionsView> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('All Transactions'.tr(context)),
-        actions: [
-          // ── Export (JSON / Excel / PDF)
-          IconButton(
-            tooltip: 'Export'.tr(context),
-            onPressed: _exportTransactions,
-            icon: const Icon(Icons.ios_share),
+        title: Text(
+          'All Transactions'.tr(context),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
           ),
-          // ── Date filter: Week / Month / Period
-          PopupMenuButton<_DateFilter>(
-            tooltip: 'Date filter'.tr(context),
-            onSelected: _onDateFilterSelected,
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  _dateFilter == _DateFilter.all
-                      ? Icons.filter_alt_outlined
-                      : Icons.filter_alt,
-                ),
-                if (_dateFilter != _DateFilter.all)
-                  Positioned(
-                    top: -2,
-                    right: -2,
-                    child: Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.primaryDark),
+        ),
+        actions: [
+          // ── Export icon button in circular white card
+          Container(
+            margin: const EdgeInsets.only(right: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: IconButton(
+              tooltip: 'Export'.tr(context),
+              onPressed: _exportTransactions,
+              icon: const Icon(Icons.ios_share, color: Colors.white, size: 19),
+            ),
+          ),
+          // ── Date filter popup button in circular white card
+          Container(
+            margin: const EdgeInsets.only(right: 14),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: PopupMenuButton<_DateFilter>(
+              tooltip: 'Date filter'.tr(context),
+              onSelected: _onDateFilterSelected,
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    _dateFilter == _DateFilter.all
+                        ? Icons.tune_rounded
+                        : Icons.filter_alt,
+                    color: Colors.white,
+                    size: 19,
+                  ),
+                  if (_dateFilter != _DateFilter.all)
+                    Positioned(
+                      top: -2,
+                      right: -2,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppTheme.primaryDark),
+                        ),
                       ),
                     ),
-                  ),
+                ],
+              ),
+              itemBuilder: (context) => [
+                _filterMenuItem(
+                  _DateFilter.week,
+                  'Week'.tr(context),
+                  'Last 7 days'.tr(context),
+                ),
+                _filterMenuItem(
+                  _DateFilter.month,
+                  'Month'.tr(context),
+                  'Last 30 days'.tr(context),
+                ),
+                _filterMenuItem(
+                  _DateFilter.period,
+                  'Period'.tr(context),
+                  'Custom'.tr(context),
+                ),
+                _filterMenuItem(
+                  _DateFilter.unassigned,
+                  'Unassigned'.tr(context),
+                  'In cycle gaps'.tr(context),
+                ),
               ],
             ),
-            itemBuilder: (context) => [
-              _filterMenuItem(
-                _DateFilter.week,
-                'Week'.tr(context),
-                'Last 7 days'.tr(context),
-              ),
-              _filterMenuItem(
-                _DateFilter.month,
-                'Month'.tr(context),
-                'Last 30 days'.tr(context),
-              ),
-              _filterMenuItem(
-                _DateFilter.period,
-                'Period'.tr(context),
-                'Custom'.tr(context),
-              ),
-              _filterMenuItem(
-                _DateFilter.unassigned,
-                'Unassigned'.tr(context),
-                'In cycle gaps'.tr(context),
-              ),
-            ],
           ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(50),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
               onChanged: (v) => setState(() => _search = v.toLowerCase()),
               decoration: InputDecoration(
@@ -358,8 +376,8 @@ class _TransactionsViewState extends State<TransactionsView> {
                 final source = _dateFilter == _DateFilter.unassigned
                     ? vm.unassignedTransactions
                     : (dateRange != null
-                        ? vm.allTransactions
-                        : vm.transactions);
+                          ? vm.allTransactions
+                          : vm.transactions);
                 final txList = source.where((t) {
                   if (dateRange != null) {
                     final day = DateTime(t.date.year, t.date.month, t.date.day);
@@ -404,60 +422,26 @@ class _TransactionsViewState extends State<TransactionsView> {
                 final sortedDays = groupedByDay.keys.toList()
                   ..sort((a, b) => b.compareTo(a));
 
-                // Calculate item count across all day groups (headers + items)
-                int totalCount = 0;
-                for (final day in sortedDays) {
-                  totalCount += 1; // DateHeader
-                  totalCount += groupedByDay[day]!.length; // Transactions
-                }
-
                 return ListView.builder(
                   padding: EdgeInsets.only(
+                    top: 8,
                     bottom:
                         GlassBottomBar.totalHeight(
                           MediaQuery.viewPaddingOf(context).bottom,
                         ) +
                         70,
                   ),
-                  itemCount: totalCount,
+                  itemCount: sortedDays.length,
                   itemBuilder: (context, index) {
-                    int cursor = 0;
-                    for (final day in sortedDays) {
-                      final dayTx = groupedByDay[day]!;
-                      if (cursor == index) {
-                        final dayIncome = dayTx
-                            .where((t) => t.type == TransactionType.income)
-                            .fold(0.0, (s, t) => s + t.amount);
-                        final dayExpense = dayTx
-                            .where((t) => t.type == TransactionType.expense)
-                            .fold(0.0, (s, t) => s + t.amount);
-                        return DateHeader(
-                          date: day,
-                          dayTotal: dayIncome - dayExpense,
-                          dayIncome: dayIncome,
-                          dayExpense: dayExpense,
-                        );
-                      }
-                      cursor++;
-                      for (final tx in dayTx) {
-                        if (cursor == index) {
-                          final cat = vm.categoryById(tx.categoryId);
-                          final sub = tx.subCategoryId != null
-                              ? vm.categoryById(tx.subCategoryId!)
-                              : null;
-                          return TransactionTile(
-                            transaction: tx,
-                            category: cat,
-                            subCategory: sub,
-                            onTap: () =>
-                                _openAddSheet(context, transaction: tx),
-                            onDelete: () => vm.deleteTransaction(tx.id),
-                          );
-                        }
-                        cursor++;
-                      }
-                    }
-                    return const SizedBox.shrink();
+                    final day = sortedDays[index];
+                    final dayTx = groupedByDay[day]!;
+                    return _DayGroupCard(
+                      day: day,
+                      transactions: dayTx,
+                      vm: vm,
+                      onTapTx: (tx) => _openAddSheet(context, transaction: tx),
+                      onDeleteTx: (tx) => vm.deleteTransaction(tx.id),
+                    );
                   },
                 );
               },
@@ -469,7 +453,309 @@ class _TransactionsViewState extends State<TransactionsView> {
   }
 }
 
-/// Simple date range picker dialog for the "Period" filter.
+class _DayGroupCard extends StatelessWidget {
+  const _DayGroupCard({
+    required this.day,
+    required this.transactions,
+    required this.vm,
+    required this.onTapTx,
+    required this.onDeleteTx,
+  });
+
+  final DateTime day;
+  final List<Transaction> transactions;
+  final HomeViewModel vm;
+  final ValueChanged<Transaction> onTapTx;
+  final ValueChanged<Transaction> onDeleteTx;
+
+  @override
+  Widget build(BuildContext context) {
+    final dayIncome = transactions
+        .where((t) => t.type == TransactionType.income)
+        .fold(0.0, (s, t) => s + t.amount);
+    final dayExpense = transactions
+        .where((t) => t.type == TransactionType.expense)
+        .fold(0.0, (s, t) => s + t.amount);
+    final netTotal = dayIncome - dayExpense;
+
+    final weekdays = [
+      'SUNDAY',
+      'MONDAY',
+      'TUESDAY',
+      'WEDNESDAY',
+      'THURSDAY',
+      'FRIDAY',
+      'SATURDAY',
+    ];
+    final months = [
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+    final dayOfWeek = weekdays[day.weekday % 7];
+    final monthName = months[day.month - 1];
+    final dateHeaderStr = '$dayOfWeek, ${day.day} $monthName';
+
+    final isPositiveNet = netTotal >= 0;
+    final badgeBg = isPositiveNet
+        ? const Color(0xFFE8F5E9)
+        : const Color(0xFFFFEBEE);
+    final badgeTextColor = isPositiveNet
+        ? AppTheme.primary
+        : AppTheme.expenseColor;
+    final badgeSign = isPositiveNet ? '+' : '-';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Date Header Row
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  dateHeaderStr,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF6B7280),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$badgeSign৳${formatAmount(netTotal.abs())}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: badgeTextColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Card Wrapping All Transactions for this Day
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.grey.shade200),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                for (int i = 0; i < transactions.length; i++) ...[
+                  if (i > 0)
+                    Divider(height: 1, color: Colors.grey.shade100, indent: 64),
+                  _DayTransactionRow(
+                    transaction: transactions[i],
+                    vm: vm,
+                    onTap: () => onTapTx(transactions[i]),
+                    onDelete: () => onDeleteTx(transactions[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayTransactionRow extends StatelessWidget {
+  const _DayTransactionRow({
+    required this.transaction,
+    required this.vm,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final Transaction transaction;
+  final HomeViewModel vm;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final cat = vm.categoryById(transaction.categoryId);
+    final sub = transaction.subCategoryId != null
+        ? vm.categoryById(transaction.subCategoryId!)
+        : null;
+
+    final catColor = cat?.colorValue != null
+        ? Color(cat!.colorValue!)
+        : AppTheme.primary;
+    final icon = cat?.iconCodePoint != null
+        ? iconDataFromCodePoint(cat!.iconCodePoint!)
+        : Icons.receipt_long;
+
+    final isIncome = transaction.type == TransactionType.income;
+    final sign = isIncome ? '+' : '-';
+    final amtColor = isIncome ? AppTheme.primary : AppTheme.expenseColor;
+
+    String subtitle = '';
+    if (sub != null) {
+      subtitle = sub.name;
+    }
+    if (transaction.note != null && transaction.note!.isNotEmpty) {
+      if (subtitle.isNotEmpty) {
+        subtitle += ' • ${transaction.note}';
+      } else {
+        subtitle = transaction.note!;
+      }
+    }
+    if (subtitle.isEmpty) {
+      subtitle = transaction.type.label;
+    }
+
+    return Dismissible(
+      key: Key(transaction.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: Colors.red.shade50,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Icon(Icons.delete_outline, color: Colors.red),
+      ),
+      confirmDismiss: (_) async {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Delete Transaction'),
+            content: const Text('Delete this transaction?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        );
+        if (confirm == true) onDelete();
+        return confirm;
+      },
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: catColor.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: catColor, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          cat?.name ?? 'Unassigned',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1F2937),
+                          ),
+                        ),
+                        if (isIncome) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE8F5E9),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'INCOME',
+                              style: TextStyle(
+                                color: AppTheme.primary,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: Colors.grey.shade500,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '$sign৳${formatAmount(transaction.amount)}',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: amtColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PeriodRangeCard extends StatefulWidget {
   const _PeriodRangeCard({required this.initial});
   final DateTimeRange initial;

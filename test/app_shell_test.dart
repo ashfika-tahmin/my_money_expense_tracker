@@ -1,11 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:expense_tracker/data/repositories/budget_repository.dart';
 import 'package:expense_tracker/data/repositories/category_repository.dart';
 import 'package:expense_tracker/data/repositories/transaction_repository.dart';
+import 'package:expense_tracker/data/services/profile_settings_service.dart';
 import 'package:expense_tracker/domain/models/budget.dart';
 import 'package:expense_tracker/domain/models/category.dart';
 import 'package:expense_tracker/domain/models/transaction.dart';
@@ -14,6 +18,20 @@ import 'package:expense_tracker/ui/core/widgets/glass_bottom_bar.dart';
 import 'package:expense_tracker/ui/features/budgets/view_models/budget_view_model.dart';
 import 'package:expense_tracker/ui/features/categories/views/categories_view.dart';
 import 'package:expense_tracker/ui/features/home/view_models/home_view_model.dart';
+
+/// Canonical 1x1 transparent PNG so the Home avatar resolves from a local
+/// file instead of the network (flutter_test blocks HTTP with a 400).
+final Uint8List _transparentPng = Uint8List.fromList(<int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, //
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, //
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, //
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, //
+  0x54, 0x78, 0x9C, 0x62, 0x00, 0x01, 0x00, 0x00, //
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, //
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, //
+  0x42, 0x60, 0x82,
+]);
 
 // ── Fakes (no SQLite in widget tests) ────────────────────────────────────────
 
@@ -132,6 +150,18 @@ Finder get _contentOpacity => find.ancestor(
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 void main() {
+  setUpAll(() async {
+    // Local avatar file: keeps the Home header off the network (flutter_test
+    // answers HTTP with 400, which would fail every test that builds it).
+    final dir = await Directory.systemTemp.createTemp('app_shell_test');
+    final avatar = File('${dir.path}/avatar.png');
+    await avatar.writeAsBytes(_transparentPng);
+    SharedPreferences.setMockInitialValues({'profile_image_path': avatar.path});
+    await ProfileSettingsService.instance.init();
+    // The shell tests exercise navigation, not the app-root lock overlay.
+    ProfileSettingsService.instance.biometricsEnabled = false;
+  });
+
   setUp(() {
     // Reply to platform messages (haptics, system chrome) so nothing hangs.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -167,7 +197,7 @@ void main() {
         'Home',
         'Transactions',
         'Categories',
-        'Analytics',
+        'Insights',
       ]) {
         expect(_barLabel(label), findsOneWidget);
       }
@@ -196,8 +226,8 @@ void main() {
 
       // Landed on Transactions with the lens/icon updated.
       expect(tester.widget<IndexedStack>(_stack).index, 1);
-      expect(_barIcon(Icons.list_alt), findsOneWidget);
-      expect(_barIcon(Icons.list_alt_outlined), findsNothing);
+      expect(_barIcon(Icons.swap_horiz), findsOneWidget);
+      expect(_barIcon(Icons.swap_horiz_outlined), findsNothing);
       expect(_barIcon(Icons.home), findsNothing);
       expect(_barIcon(Icons.home_outlined), findsOneWidget);
       expect(tester.widget<Opacity>(_contentOpacity).opacity, 1.0);
@@ -209,12 +239,12 @@ void main() {
 
       await tester.tap(_barLabel('Transactions'));
       await tester.pump(const Duration(milliseconds: 60));
-      await tester.tap(_barLabel('Analytics')); // queued mid-transition
+      await tester.tap(_barLabel('Insights')); // queued mid-transition
       await tester.pumpAndSettle();
 
       expect(tester.widget<IndexedStack>(_stack).index, 3);
       expect(_barIcon(Icons.bar_chart), findsOneWidget);
-      expect(_barIcon(Icons.list_alt), findsNothing);
+      expect(_barIcon(Icons.swap_horiz), findsNothing);
     });
 
     testWidgets('tab state survives leaving and returning to a tab',

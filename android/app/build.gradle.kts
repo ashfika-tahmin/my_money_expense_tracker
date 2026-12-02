@@ -130,17 +130,9 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-}
-
-configurations.all {
-    resolutionStrategy.eachDependency {
-        // Only pin the classic core artifacts; newer split artifacts such as
-        // core-viewtree do not publish a 1.13.1 release.
-        if (requested.group == "androidx.core" &&
-            (requested.name == "core" || requested.name == "core-ktx")) {
-            useVersion("1.13.1")
-        }
-    }
+    implementation("androidx.fragment:fragment-ktx:1.7.1")
+    implementation("androidx.activity:activity-ktx:1.9.0")
+    implementation("androidx.core:core-ktx:1.15.0")
 }
 
 subprojects {

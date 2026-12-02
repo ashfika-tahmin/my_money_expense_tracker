@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../domain/models/category.dart';
 import '../../domain/models/transaction.dart';
 
@@ -18,7 +20,7 @@ const String kExportAppName = 'My Money';
 ///
 /// Kept in sync with `version:` in pubspec.yaml (no runtime package-info
 /// dependency is needed just for an export header).
-const String kExportAppVersion = '1.0.0+1';
+const String kExportAppVersion = '1.0.8+8';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Enums & DTOs (plain fields only → safely sendable across isolates)
@@ -225,6 +227,56 @@ class ExportMetadata {
       };
 }
 
+/// Pre-rendered raster of text containing complex script (e.g. Bangla) so
+/// `package:pdf` embeds properly shaped conjuncts and vowel signs.
+class PdfShapedText {
+  const PdfShapedText({
+    required this.pngBytes,
+    required this.width,
+    required this.height,
+  });
+
+  final Uint8List pngBytes;
+  final double width;
+  final double height;
+}
+
+/// Shared layout geometry for PDF table cells and pre-shaped text blocks.
+abstract final class PdfExportLayout {
+  static const double pageMargin = 36.0;
+  static const double pageContentWidth = 523.0;
+  static const double cellHorizontalPadding = 4.0;
+
+  static const double dateColWidth = 66.0;
+  static const double typeColWidth = 52.0;
+  static const double categoryColWidth = 90.0;
+  static const double subCategoryColWidth = 84.0;
+  static const double amountColWidth = 78.0;
+  static const double noteColWidth = pageContentWidth -
+      (dateColWidth +
+          typeColWidth +
+          categoryColWidth +
+          subCategoryColWidth +
+          amountColWidth);
+
+  static double cellContentWidth(double colWidth) =>
+      colWidth - (cellHorizontalPadding * 2) - 1.0;
+
+  static const String slotMetaRange = 'meta_range';
+  static const String slotType = 'type';
+  static const String slotCategory = 'category';
+  static const String slotSubCategory = 'sub_category';
+  static const String slotNote = 'note';
+
+  static String shapedKey(String slot, String text) => '$slot\u0000$text';
+}
+
+/// Builds the PDF range/category metadata line (ASCII-safe `to` instead of `→`).
+String formatPdfMetadataRange(ExportMetadata meta) =>
+    'Range: ${meta.rangeStart ?? 'All time'}'
+    '${meta.rangeEnd != null ? ' to ${meta.rangeEnd}' : ''} · '
+    'Category: ${meta.categoryName ?? 'All categories'}';
+
 /// Everything the isolate-side builders need to produce a file.
 class ExportPayload {
   const ExportPayload({
@@ -233,16 +285,25 @@ class ExportPayload {
     required this.metadata,
     this.fontRegular,
     this.fontBold,
+    this.latinFontRegular,
+    this.latinFontBold,
+    this.shapedTexts = const {},
   });
 
   final List<ExportRow> rows;
   final ExportTotals totals;
   final ExportMetadata metadata;
 
-  /// Noto Sans Bengali bytes for PDF output (null → PDF falls back to the
-  /// built-in Helvetica, which cannot draw Bangla).
+  /// Noto Sans Bengali bytes for PDF output (covers Bangla + `৳`).
   final List<int>? fontRegular;
   final List<int>? fontBold;
+
+  /// Poppins bytes for PDF Latin text (`A-Z`, `a-z`, punctuation, symbols).
+  final List<int>? latinFontRegular;
+  final List<int>? latinFontBold;
+
+  /// Pre-shaped text images keyed by [PdfExportLayout.shapedKey].
+  final Map<String, PdfShapedText> shapedTexts;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

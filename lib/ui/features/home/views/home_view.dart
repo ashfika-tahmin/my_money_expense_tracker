@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:expense_tracker/l10n/app_localizations.dart';
@@ -9,6 +11,7 @@ import '../../../core/utils/icon_utils.dart';
 import '../../../core/widgets/add_transaction_sheet.dart';
 import '../../../core/widgets/compact_month_card.dart';
 import '../../../core/widgets/glass_bottom_bar.dart';
+import '../../../core/widgets/home_shimmer_skeleton.dart';
 import '../../../core/widgets/summary_card.dart';
 import '../../budgets/views/budgets_view.dart';
 import '../../budgets/widgets/budget_overview_card.dart';
@@ -55,10 +58,13 @@ class _HomeViewState extends State<HomeView> {
     );
   }
 
-  void _openProfile() {
-    Navigator.of(context).push(
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const ProfileView()),
     );
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _viewAllTransactions() {
@@ -74,7 +80,13 @@ class _HomeViewState extends State<HomeView> {
   ImageProvider _avatarImage() {
     final path = ProfileSettingsService.instance.profileImagePath;
     if (path != null && path.isNotEmpty) {
-      return NetworkImage(path);
+      if (path.startsWith('http://') || path.startsWith('https://')) {
+        return NetworkImage(path);
+      }
+      final file = File(path);
+      if (file.existsSync()) {
+        return FileImage(file);
+      }
     }
     return const NetworkImage(
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
@@ -89,10 +101,8 @@ class _HomeViewState extends State<HomeView> {
         builder: (context, _) {
           final vm = context.read<HomeViewModel>();
 
-          if (vm.isLoading) {
-            return Center(
-              child: CircularProgressIndicator(color: AppTheme.accentOf(context)),
-            );
+          if (vm.isLoading && !vm.hasLoaded) {
+            return const HomeShimmerSkeleton();
           }
 
           if (vm.error != null) {

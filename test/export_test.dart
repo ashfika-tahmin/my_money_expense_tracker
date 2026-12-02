@@ -12,6 +12,7 @@ import 'package:expense_tracker/data/repositories/transaction_repository.dart';
 import 'package:expense_tracker/data/services/export_builders.dart';
 import 'package:expense_tracker/data/services/export_models.dart';
 import 'package:expense_tracker/data/services/export_service.dart';
+import 'package:expense_tracker/data/services/pdf_text_shaper.dart';
 import 'package:expense_tracker/domain/models/category.dart';
 import 'package:expense_tracker/domain/models/transaction.dart';
 import 'package:expense_tracker/ui/features/home/view_models/home_view_model.dart';
@@ -446,16 +447,56 @@ void main() {
   });
 
   group('PDF builder', () {
-    test('produces a valid PDF with the bundled Bangla font', () async {
+    test('produces a valid PDF with Latin + Bangla fonts and shaped Bangla',
+        () async {
       final regular =
           await File('assets/fonts/NotoSansBengali-Regular.ttf').readAsBytes();
       final bold =
           await File('assets/fonts/NotoSansBengali-Bold.ttf').readAsBytes();
+      final latinRegular =
+          await File('assets/fonts/Poppins-Regular.ttf').readAsBytes();
+      final latinBold =
+          await File('assets/fonts/Poppins-Bold.ttf').readAsBytes();
       final payload = _payload(
         rows: [
-          _row(type: 'expense', amount: 120, category: 'খাবার', note: 'ভাত'),
-          _row(type: 'income', amount: 900, category: 'Salary', id: 't2'),
+          _row(
+            type: 'expense',
+            amount: 120,
+            category: 'খাবার',
+            note: 'ভাত, ডাল ও বিকেলের চা',
+          ),
+          _row(
+            type: 'income',
+            amount: 900,
+            category: 'Salary',
+            note: 'Monthly salary',
+            id: 't2',
+          ),
         ],
+      );
+      final shaped = await PdfTextShaper.shapeForExport(
+        rows: payload.rows,
+        metadata: payload.metadata,
+        latinRegular: latinRegular,
+        latinBold: latinBold,
+        bengaliRegular: regular,
+        bengaliBold: bold,
+      );
+
+      expect(
+        shaped.keys,
+        containsAll([
+          PdfExportLayout.shapedKey(PdfExportLayout.slotCategory, 'খাবার'),
+          PdfExportLayout.shapedKey(
+              PdfExportLayout.slotNote, 'ভাত, ডাল ও বিকেলের চা'),
+        ]),
+      );
+      expect(
+        shaped.containsKey(
+          PdfExportLayout.shapedKey(PdfExportLayout.slotCategory, 'Salary'),
+        ),
+        isFalse,
+        reason: 'pure English text stays native vector text',
       );
 
       final bytes = await buildExportPdf(ExportPayload(
@@ -464,10 +505,21 @@ void main() {
         metadata: payload.metadata,
         fontRegular: regular,
         fontBold: bold,
+        latinFontRegular: latinRegular,
+        latinFontBold: latinBold,
+        shapedTexts: shaped,
       ));
 
       expect(_magic(bytes, 4), '%PDF');
       expect(bytes.length, greaterThan(1000));
+    });
+
+    test('needsComplexShaping distinguishes English/৳ from Bangla/symbols', () {
+      expect(PdfTextShaper.needsComplexShaping('Salary ৳1,250.00'), isFalse);
+      expect(PdfTextShaper.needsComplexShaping('Food — Coffee · Tea'), isFalse);
+      expect(PdfTextShaper.needsComplexShaping('খাবার'), isTrue);
+      expect(PdfTextShaper.needsComplexShaping('bKash বিকেল 500৳'), isTrue);
+      expect(PdfTextShaper.needsComplexShaping('Bank → Cash'), isTrue);
     });
 
     test('still builds without fonts (Helvetica fallback)', () async {
@@ -478,6 +530,14 @@ void main() {
     });
 
     test('paginates long tables instead of overflowing', () async {
+      final latinRegular =
+          await File('assets/fonts/Poppins-Regular.ttf').readAsBytes();
+      final latinBold =
+          await File('assets/fonts/Poppins-Bold.ttf').readAsBytes();
+      final regular =
+          await File('assets/fonts/NotoSansBengali-Regular.ttf').readAsBytes();
+      final bold =
+          await File('assets/fonts/NotoSansBengali-Bold.ttf').readAsBytes();
       final rows = [
         for (var i = 0; i < 400; i++)
           _row(
@@ -487,7 +547,16 @@ void main() {
             id: 't$i',
           ),
       ];
-      final bytes = await buildExportPdf(_payload(rows: rows));
+      final base = _payload(rows: rows);
+      final bytes = await buildExportPdf(ExportPayload(
+        rows: base.rows,
+        totals: base.totals,
+        metadata: base.metadata,
+        fontRegular: regular,
+        fontBold: bold,
+        latinFontRegular: latinRegular,
+        latinFontBold: latinBold,
+      ));
       expect(_magic(bytes, 4), '%PDF');
       // Four hundred rows cannot fit on a single A4 page.
       expect(bytes.length, greaterThan(10 * 1024));
@@ -678,6 +747,61 @@ void main() {
       final pdf = await service.exportPdf();
       expect(pdf.path, endsWith('.pdf'));
       expect(_magic(await pdf.readAsBytes(), 4), '%PDF');
+    });
+
+    test('exportPdf handles mixed English and Bangla data without breaking',
+        () async {
+      const banglaParent = Category(
+        id: 'exp_bn',
+        name: 'খাবার উপকরণ',
+        type: TransactionType.expense,
+      );
+      const banglaSub = Category(
+        id: 'exp_bn_lunch',
+        name: 'দুপুরের খাবার',
+        type: TransactionType.expense,
+        parentId: 'exp_bn',
+      );
+      final service = serviceWith(
+        [
+          _tx(
+            id: 'bn1',
+            amount: 320.5,
+            type: TransactionType.expense,
+            categoryId: 'exp_bn',
+            subCategoryId: 'exp_bn_lunch',
+            date: DateTime(2026, 11, 12),
+            note: 'ভাত, ডাল ও বিকেলের চা (বৃহস্পতিবার)',
+          ),
+          _tx(
+            id: 'en1',
+            amount: 50000,
+            type: TransactionType.income,
+            categoryId: 'inc_salary',
+            date: DateTime(2026, 11, 13),
+            note: 'Monthly salary + bonus (bKash ব্যালেন্স 500৳)',
+          ),
+        ],
+        const [banglaParent, banglaSub, _salary],
+      );
+
+      final pdf = await service.exportPdf(
+        filter: ExportFilter(
+          start: DateTime(2026, 11, 1),
+          end: DateTime(2026, 11, 30),
+        ),
+      );
+      final bytes = await pdf.readAsBytes();
+      expect(_magic(bytes, 4), '%PDF');
+      expect(bytes.length, greaterThan(5000));
+
+      final filteredPdf = await service.exportPdf(
+        filter: ExportFilter(
+          categoryId: 'exp_bn',
+          categoryName: 'খাবার উপকরণ',
+        ),
+      );
+      expect(_magic(await filteredPdf.readAsBytes(), 4), '%PDF');
     });
 
     test('two exports in the same second get different names', () async {

@@ -13,12 +13,17 @@ class BudgetProgressTile extends StatefulWidget {
     this.onTap,
     this.onEdit,
     this.onDelete,
+    this.embedded = false,
   });
 
   final BudgetCategoryProgress progress;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+
+  /// Renders as a flat row for sitting inside a shared card (no own
+  /// margin/border/shadow — the surrounding card provides them).
+  final bool embedded;
 
   @override
   State<BudgetProgressTile> createState() => _BudgetProgressTileState();
@@ -43,30 +48,36 @@ class _BudgetProgressTileState extends State<BudgetProgressTile> {
     final widthFactor = progress.ratio.clamp(0.0, 1.0).toDouble();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      padding: widget.embedded ? EdgeInsets.zero : const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: AppTheme.cardOf(context),
+        // Flat inside a shared card — the card provides the background.
+        color: widget.embedded ? Colors.transparent : AppTheme.cardOf(context),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: progress.isOver
               ? AppTheme.expenseColor.withValues(alpha: 0.35)
               : AppTheme.borderOf(context),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: widget.embedded
+            ? const []
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.035),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
       ),
       child: Material(
         color: Colors.transparent,
-        child: InkWell(
+        child:
+        InkWell(
           onTap: widget.onTap,
           borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+            padding: widget.embedded
+                ? const EdgeInsets.fromLTRB(16, 12, 8, 12)
+                : const EdgeInsets.fromLTRB(14, 12, 4, 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -127,7 +138,7 @@ class _BudgetProgressTileState extends State<BudgetProgressTile> {
 
                       // ── Progress bar
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(14),
                         child: Container(
                           height: 8,
                           width: double.infinity,

@@ -84,6 +84,12 @@ Uint8List buildExportXlsx(ExportPayload payload) {
     horizontalAlign: HorizontalAlign.Right,
     numberFormat: NumFormat.custom(formatCode: '#,##0.00'),
   );
+  final totalsHeadingStyle = CellStyle(
+    fontSize: 11,
+    bold: true,
+    horizontalAlign: HorizontalAlign.Left,
+    backgroundColorHex: ExcelColor.fromHexString('FFF3F4F6'),
+  );
   final totalsLabelStyle = CellStyle(
     fontSize: 11,
     bold: true,
@@ -177,7 +183,7 @@ Uint8List buildExportXlsx(ExportPayload payload) {
   row++;
 
   sheet.appendRow([_text('Totals')]);
-  styleColumn(0, row, totalsLabelStyle);
+  styleColumn(0, row, totalsHeadingStyle);
   row++;
 
   final totals = payload.totals;
@@ -207,43 +213,84 @@ Uint8List buildExportXlsx(ExportPayload payload) {
   return Uint8List.fromList(bytes);
 }
 
-/// Paginated A4 PDF using the bundled Noto Sans Bengali font.
+/// Paginated A4 PDF using Poppins for Latin and Noto Sans Bengali for `৳`
+/// and Bangla text (with pre-shaped rasters when provided).
 Future<Uint8List> buildExportPdf(ExportPayload payload) async {
-  final regular = _font(payload.fontRegular);
-  final bold = _font(payload.fontBold) ?? regular;
-  // Without the bundled font (asset missing) fall back to Helvetica so Latin
-  // text still renders instead of silently disappearing.
-  final theme = regular == null
-      ? pw.ThemeData.withFont(
-          base: pw.Font.helvetica(),
-          bold: pw.Font.helveticaBold(),
-        )
-      : pw.ThemeData.withFont(base: regular, bold: bold);
+  final bengaliRegular = _font(payload.fontRegular);
+  final bengaliBold = _font(payload.fontBold) ?? bengaliRegular;
+  final latinRegular = _font(payload.latinFontRegular);
+  final latinBold = _font(payload.latinFontBold) ?? latinRegular;
+
+  // Use Poppins (or Helvetica fallback) as the primary font so Latin letters
+  // always render, with Noto Sans Bengali as fallback for `৳` and Bangla.
+  final baseFont = latinRegular ?? pw.Font.helvetica();
+  final boldFont = latinBold ?? pw.Font.helveticaBold();
+  final regularFallback = <pw.Font>[
+    ?bengaliRegular,
+    ?bengaliBold,
+  ];
+  final boldFallback = <pw.Font>[
+    ?bengaliBold,
+    ?bengaliRegular,
+  ];
+
+  final theme = pw.ThemeData.withFont(
+    base: baseFont,
+    bold: boldFont,
+    fontFallback: regularFallback,
+  );
 
   final meta = payload.metadata;
   final totals = payload.totals;
 
   final small = pw.TextStyle(
-    font: regular,
+    font: baseFont,
+    fontFallback: regularFallback,
     fontSize: 8.5,
     color: PdfColors.grey600,
   );
   final headingStyle = pw.TextStyle(
-    font: bold ?? regular,
+    font: boldFont,
+    fontFallback: boldFallback,
     fontSize: 20,
     color: PdfColor.fromInt(0xFF1F2937),
   );
   final headerCell = pw.TextStyle(
-    font: bold ?? regular,
+    font: boldFont,
+    fontFallback: boldFallback,
     fontSize: 9,
     color: PdfColors.white,
   );
-  final bodyCell = pw.TextStyle(font: regular, fontSize: 8.5);
+  final bodyCell = pw.TextStyle(
+    font: baseFont,
+    fontFallback: regularFallback,
+    fontSize: 8.5,
+  );
   final totalsLabel = pw.TextStyle(
-    font: bold ?? regular,
+    font: boldFont,
+    fontFallback: boldFallback,
     fontSize: 10,
     color: PdfColor.fromInt(0xFF1F2937),
   );
+
+  // Reuse one MemoryImage per unique shaped string so repeated Bangla
+  // categories/notes do not duplicate XObjects in the PDF.
+  final imageCache = <String, pw.MemoryImage>{
+    for (final entry in payload.shapedTexts.entries)
+      entry.key: pw.MemoryImage(entry.value.pngBytes),
+  };
+
+  pw.Widget textOrShaped(String slot, String text, pw.TextStyle style) {
+    final key = PdfExportLayout.shapedKey(slot, text);
+    final shaped = payload.shapedTexts[key];
+    final image = imageCache[key];
+    if (shaped != null && image != null) {
+      return pw.Image(image, width: shaped.width, height: shaped.height);
+    }
+    return pw.Text(text, style: style);
+  }
+
+  final rangeLine = formatPdfMetadataRange(meta);
 
   final document = pw.Document(
     title: 'My Money — Transactions',
@@ -256,6 +303,7 @@ Future<Uint8List> buildExportPdf(ExportPayload payload) async {
       // Not checked in release builds, but tests/debug builds enforce it.
       maxPages: 2000,
       pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(PdfExportLayout.pageMargin),
       theme: theme,
       header: (context) => pw.Container(
         alignment: pw.Alignment.centerRight,
@@ -277,12 +325,7 @@ Future<Uint8List> buildExportPdf(ExportPayload payload) async {
           'Currency: $kExportCurrency ($kExportCurrencySymbol)',
           style: small,
         ),
-        pw.Text(
-          'Range: ${meta.rangeStart ?? 'All time'}'
-          '${meta.rangeEnd != null ? ' → ${meta.rangeEnd}' : ''} · '
-          'Category: ${meta.categoryName ?? 'All categories'}',
-          style: small,
-        ),
+        textOrShaped(PdfExportLayout.slotMetaRange, rangeLine, small),
         pw.SizedBox(height: 12),
         pw.TableHelper.fromTextArray(
           headers: [
@@ -297,10 +340,26 @@ Future<Uint8List> buildExportPdf(ExportPayload payload) async {
             for (final row in payload.rows)
               [
                 row.date,
-                transactionTypeLabel(row.type),
-                row.category,
-                row.subCategory,
-                row.note,
+                textOrShaped(
+                  PdfExportLayout.slotType,
+                  transactionTypeLabel(row.type),
+                  bodyCell,
+                ),
+                textOrShaped(
+                  PdfExportLayout.slotCategory,
+                  row.category,
+                  bodyCell,
+                ),
+                textOrShaped(
+                  PdfExportLayout.slotSubCategory,
+                  row.subCategory,
+                  bodyCell,
+                ),
+                textOrShaped(
+                  PdfExportLayout.slotNote,
+                  row.note,
+                  bodyCell,
+                ),
                 formatExportAmount(row.amount),
               ],
           ],
@@ -309,18 +368,21 @@ Future<Uint8List> buildExportPdf(ExportPayload payload) async {
           headerDecoration:
               pw.BoxDecoration(color: PdfColor.fromInt(0xFF2E7D32)),
           cellStyle: bodyCell,
-          cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          cellPadding: const pw.EdgeInsets.symmetric(
+            horizontal: PdfExportLayout.cellHorizontalPadding,
+            vertical: 3,
+          ),
           cellAlignments: {
             0: pw.Alignment.centerLeft,
             5: pw.Alignment.centerRight,
           },
           columnWidths: {
-            0: pw.FixedColumnWidth(62),
-            1: pw.FixedColumnWidth(48),
-            2: pw.FixedColumnWidth(82),
-            3: pw.FixedColumnWidth(72),
+            0: pw.FixedColumnWidth(PdfExportLayout.dateColWidth),
+            1: pw.FixedColumnWidth(PdfExportLayout.typeColWidth),
+            2: pw.FixedColumnWidth(PdfExportLayout.categoryColWidth),
+            3: pw.FixedColumnWidth(PdfExportLayout.subCategoryColWidth),
             4: pw.FlexColumnWidth(),
-            5: pw.FixedColumnWidth(74),
+            5: pw.FixedColumnWidth(PdfExportLayout.amountColWidth),
           },
         ),
         pw.SizedBox(height: 16),

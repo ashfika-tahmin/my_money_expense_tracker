@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../data/services/biometric_service.dart';
 import '../../../../data/services/export_service.dart';
 import '../../../../data/services/notification_service.dart';
 import '../../../../data/services/profile_settings_service.dart';
@@ -37,6 +38,8 @@ class _ProfileViewState extends State<ProfileView> {
   late int _fixedCycleStartDay;
   late NumberFormatStyle _numberFormat;
   late bool _biometrics;
+  /// True while the biometric toggle prompt is in flight (blocks re-entry).
+  bool _biometricBusy = false;
   late String _appearance;
   late String _languageCode;
   late String? _imagePath;
@@ -412,16 +415,66 @@ class _ProfileViewState extends State<ProfileView> {
   }
 
   Future<void> _toggleBiometrics(bool value) async {
-    await _settings.setBiometrics(value);
-    if (!mounted) return;
-    setState(() => _biometrics = value);
-    _toast(
-      (value ? 'Biometric preference enabled' : 'Biometric preference off').tr(
-        context,
-      ),
-      tone: value ? AppSnackBarTone.success : AppSnackBarTone.info,
-      icon: value ? Icons.fingerprint : Icons.lock_outline,
-    );
+    if (_biometricBusy) return;
+    // Captured before the first await so BuildContext is never used across
+    // an async gap.
+    final reason = value
+        ? 'Authenticate to enable biometric lock'.tr(context)
+        : 'Authenticate to disable biometric lock'.tr(context);
+    setState(() => _biometricBusy = true);
+    try {
+      if (value) {
+        final available =
+            await BiometricService.instance.isBiometricAvailable();
+        if (!available) {
+          if (!mounted) return;
+          _toast(
+            'Biometrics not available on this device.'.tr(context),
+            tone: AppSnackBarTone.error,
+            icon: Icons.warning_amber_rounded,
+          );
+          return;
+        }
+      }
+
+      final authenticated =
+          await BiometricService.instance.authenticate(reason: reason);
+
+      if (!authenticated) {
+        if (!mounted) return;
+        _toast(
+          'Authentication failed.'.tr(context),
+          tone: AppSnackBarTone.error,
+          icon: Icons.lock_outline,
+        );
+        return;
+      }
+
+      // Persist even if the page was closed while the prompt was up — the
+      // user asked for the change before navigating away.
+      try {
+        await _settings.setBiometrics(value);
+      } catch (_) {
+        if (!mounted) return;
+        _toast(
+          "Couldn't save that setting. Please try again.".tr(context),
+          tone: AppSnackBarTone.error,
+          icon: Icons.warning_amber_rounded,
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _biometrics = value);
+      _toast(
+        (value ? 'Biometric lock enabled' : 'Biometric lock disabled').tr(
+          context,
+        ),
+        tone: value ? AppSnackBarTone.success : AppSnackBarTone.info,
+        icon: value ? Icons.fingerprint : Icons.lock_outline,
+      );
+    } finally {
+      if (mounted) setState(() => _biometricBusy = false);
+    }
   }
 
   Future<void> _toggleReminder(bool value) async {
@@ -628,7 +681,10 @@ class _ProfileViewState extends State<ProfileView> {
               icon: Icons.fingerprint,
               title: 'Face ID / Biometrics'.tr(context),
               subtitle: 'Require unlock on app entry'.tr(context),
-              trailing: _greenSwitch(_biometrics, _toggleBiometrics),
+              trailing: _greenSwitch(
+                _biometrics,
+                _biometricBusy ? null : _toggleBiometrics,
+              ),
             ),
             _divider(),
             _settingRow(
@@ -1107,7 +1163,7 @@ class _ProfileViewState extends State<ProfileView> {
 
   Color get _accentColor => AppTheme.accentOf(context);
 
-  Widget _greenSwitch(bool value, ValueChanged<bool> onChanged) {
+  Widget _greenSwitch(bool value, ValueChanged<bool>? onChanged) {
     return Switch(
       value: value,
       onChanged: onChanged,

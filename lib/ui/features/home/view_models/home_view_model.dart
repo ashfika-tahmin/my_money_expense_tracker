@@ -29,7 +29,10 @@ class HomeViewModel extends ChangeNotifier {
   List<Transaction> _transactions = [];
   List<Category> _categories = [];
   bool _isLoading = false;
+  bool _hasLoaded = false;
   String? _error;
+
+  bool get hasLoaded => _hasLoaded;
 
   // ── Totals for the selected cycle
   double _totalIncome = 0;
@@ -303,6 +306,7 @@ class HomeViewModel extends ChangeNotifier {
 
   // ── Load
   Future<void> init() async {
+    if (_hasLoaded) return;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -315,6 +319,7 @@ class HomeViewModel extends ChangeNotifier {
       ]);
       _selectedCycle ??= _buildCurrentCycle();
       _recalcTotals();
+      _hasLoaded = true;
     } catch (e) {
       _error = e.toString();
     } finally {

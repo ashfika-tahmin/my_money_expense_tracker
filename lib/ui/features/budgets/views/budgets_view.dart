@@ -8,7 +8,6 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/icon_utils.dart';
 import '../../../core/widgets/compact_month_card.dart';
-import '../../../core/widgets/glass_add_button.dart';
 import '../view_models/budget_view_model.dart';
 import '../widgets/add_budget_sheet.dart';
 import '../widgets/budget_overview_card.dart';
@@ -80,23 +79,15 @@ class _BudgetsViewState extends State<BudgetsView> {
       appBar: AppBar(
         backgroundColor: AppTheme.primary,
         elevation: 0,
-        title: Row(
-          children: [
-            const Icon(Icons.savings_outlined, color: Colors.white, size: 24),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Budget Planner'.tr(context),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-            ),
-          ],
+        title: Text(
+          'Budget Planner'.tr(context),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
         ),
         actions: [
           Padding(
@@ -121,9 +112,6 @@ class _BudgetsViewState extends State<BudgetsView> {
                       }
                     },
                     showArrows: false,
-                    backgroundColor: AppTheme.cardOf(context),
-                    textColor: AppTheme.textPrimary(context),
-                    yearColor: AppTheme.textSecondary(context),
                   );
                 },
               ),
@@ -171,7 +159,7 @@ class _BudgetsViewState extends State<BudgetsView> {
                 onSelected: vm.setSelectedCycle,
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Row(
                   children: [
                     Icon(Icons.event_note,
@@ -202,71 +190,115 @@ class _BudgetsViewState extends State<BudgetsView> {
 
               const SizedBox(height: 16),
 
-              // ── Category budgets header + add button
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Category Budgets'.tr(context),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textPrimary(context),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primary.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '${summary.items.length}',
-                            style: const TextStyle(
-                              color: AppTheme.primary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _openAddSheet(),
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text('Add'.tr(context),
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppTheme.primary,
-                      ),
+              // ── Category budgets card (header + progress list)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: AppTheme.cardOf(context),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.borderOf(context)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-              ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ── Header: title + count …… add action
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 6, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Category Budgets'.tr(context),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textPrimary(context),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2.5),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryLighter,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${summary.items.length}',
+                              style: const TextStyle(
+                                color: AppTheme.primary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton.icon(
+                            onPressed: () => _openAddSheet(),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: Text('Add'.tr(context)),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.primary,
+                              backgroundColor:
+                                  AppTheme.primary.withValues(alpha: 0.08),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppTheme.borderOf(context),
+                    ),
 
-              // ── Category progress list
-              if (summary.isEmpty)
-                _EmptyBudgetList(onAdd: () => _openAddSheet())
-              else
-                ...summary.items.map(
-                  (progress) => BudgetProgressTile(
-                    progress: progress,
-                    onEdit: () => _openAddSheet(existing: progress.budget),
-                    onDelete: () => _confirmDelete(progress.budget),
-                  ),
+                    // ── Category progress list
+                    if (summary.isEmpty)
+                      _EmptyBudgetList(onAdd: () => _openAddSheet())
+                    else
+                      ...[
+                        for (var i = 0; i < summary.items.length; i++) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4.0, right: 4.0, top: 4.0, bottom: 4.0),
+                            child: BudgetProgressTile(
+                              progress: summary.items[i],
+                              embedded: true,
+                              onEdit: () => _openAddSheet(
+                                  existing: summary.items[i].budget),
+                              onDelete: () =>
+                                  _confirmDelete(summary.items[i].budget),
+                            ),
+                          ),
+                        ],
+                      ],
+                  ],
                 ),
+              ),
 
               // ── Unbudgeted spending categories section
               if (unbudgeted.isNotEmpty) ...[
                 const SizedBox(height: 20),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     'Spent without budget'.tr(context),
                     style: TextStyle(
@@ -318,7 +350,7 @@ class _PlanCycleSelector extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: cycles.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final c = cycles[index];
           final isSelected = c.start == selectedCycle.start;
@@ -372,14 +404,9 @@ class _EmptyBudgetList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppTheme.cardOf(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
+    // Sits inside the shared Category Budgets card — no own surface.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
       child: Column(
         children: [
           Icon(Icons.savings_outlined,
@@ -443,11 +470,11 @@ class _UnbudgetedCategoryTile extends StatelessWidget {
         : Icons.label;
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppTheme.cardOf(context),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(1),
         border: Border.all(color: AppTheme.borderOf(context)),
       ),
       child: Row(

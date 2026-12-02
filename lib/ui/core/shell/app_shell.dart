@@ -43,27 +43,27 @@ class _AppShellState extends State<AppShell>
   bool _budgetSyncScheduled = false;
 
   List<GlassNavItem> _destinations(BuildContext context) => [
-    GlassNavItem(
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home,
-      label: 'Home'.tr(context),
-    ),
-    GlassNavItem(
-      icon: Icons.swap_horiz_outlined,
-      activeIcon: Icons.swap_horiz,
-      label: 'Transactions'.tr(context),
-    ),
-    GlassNavItem(
-      icon: Icons.category_outlined,
-      activeIcon: Icons.category,
-      label: 'Categories'.tr(context),
-    ),
-    GlassNavItem(
-      icon: Icons.bar_chart_outlined,
-      activeIcon: Icons.bar_chart,
-      label: 'Insights'.tr(context),
-    ),
-  ];
+        GlassNavItem(
+          icon: Icons.home_outlined,
+          activeIcon: Icons.home,
+          label: 'Home'.tr(context),
+        ),
+        GlassNavItem(
+          icon: Icons.swap_horiz_outlined,
+          activeIcon: Icons.swap_horiz,
+          label: 'Transactions'.tr(context),
+        ),
+        GlassNavItem(
+          icon: Icons.category_outlined,
+          activeIcon: Icons.category,
+          label: 'Categories'.tr(context),
+        ),
+        GlassNavItem(
+          icon: Icons.bar_chart_outlined,
+          activeIcon: Icons.bar_chart,
+          label: 'Insights'.tr(context),
+        ),
+      ];
 
   @override
   void initState() {
@@ -120,7 +120,33 @@ class _AppShellState extends State<AppShell>
     _transitionTo(index);
   }
 
-  void _openAddSheet() {
+  void _transitionTo(int nextIndex) {
+    final oldIndex = _displayedIndex;
+    _slideSign = nextIndex > oldIndex ? 1 : -1;
+    _transitionCurve = Curves.easeOutCubic;
+    _isTransitioning = true;
+    _incoming = false;
+
+    _contentController.forward(from: 0.0).then((_) {
+      if (!mounted) return;
+      setState(() {
+        _displayedIndex = nextIndex;
+        _incoming = true;
+        _transitionCurve = Curves.easeOutCubic;
+      });
+      _contentController.forward(from: 0.0).then((_) {
+        if (!mounted) return;
+        _isTransitioning = false;
+        final pending = _pendingIndex;
+        _pendingIndex = null;
+        if (pending != null && pending != _displayedIndex) {
+          _transitionTo(pending);
+        }
+      });
+    });
+  }
+
+  void _openAddTransactionSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -129,92 +155,58 @@ class _AppShellState extends State<AppShell>
     );
   }
 
-  /// Slides the current page out, swaps the [IndexedStack] index (state of
-  /// every page survives), then springs the new page in — like an iPhone
-  /// tab switch.
-  Future<void> _transitionTo(int index) async {
-    if (!mounted) return;
-    _isTransitioning = true;
-    final forward = index > _displayedIndex;
-
-    // Phase 1 — current page eases out quickly so the switch feels responsive.
-    _incoming = false;
-    _slideSign = forward ? -1 : 1;
-    _transitionCurve = Curves.easeInCubic;
-    _contentController.duration = const Duration(milliseconds: 140);
-    await _contentController.forward(from: 0);
-    if (!mounted) return;
-
-    // Midpoint: switch pages while fully transparent.
-    setState(() {
-      _displayedIndex = index;
-      _selectedIndex = index;
-    });
-
-    // Phase 2 — new page glides in with a soft spring and settles at full size.
-    _incoming = true;
-    _slideSign = forward ? 1 : -1;
-    _transitionCurve = const Cubic(0.22, 1.0, 0.36, 1.0);
-    _contentController.duration = const Duration(milliseconds: 420);
-    await _contentController.forward(from: 0);
-    if (!mounted) return;
-
-    _incoming = false;
-    _contentController.value = 0;
-    _isTransitioning = false;
-
-    // A tab tapped mid-transition is honoured once the current one lands.
-    final pending = _pendingIndex;
-    _pendingIndex = null;
-    if (pending != null && pending != _displayedIndex) {
-      await _transitionTo(pending);
-    }
-  }
-
-  // ── Build ──────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      HomeView(onViewAllTransactions: () => _onTabSelected(1)),
+      const TransactionsView(),
+      const CategoriesView(),
+      const AnalyticsView(),
+    ];
+
+    final mediaBottom = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
-      // Let the page content scroll underneath the translucent glass bar.
       extendBody: true,
       body: ClipRect(
         child: AnimatedBuilder(
           animation: _contentController,
-          builder: (context, _) {
-            final t = _transitionCurve.transform(_contentController.value);
-            final opacity = (_incoming ? t : 1 - t).clamp(0.0, 1.0).toDouble();
-            final dx = _incoming
-                ? _slideSign * 64 * (1 - t)
-                : _slideSign * 64 * t;
-            final scale = _incoming ? 0.97 + 0.03 * t : 1.0 - 0.02 * t;
+          builder: (context, child) {
+            final t = _contentController.value;
+            final curved = _transitionCurve.transform(t);
 
-            return Opacity(
-              opacity: opacity,
-              child: Transform.scale(
-                scale: scale,
-                child: Transform.translate(
-                  offset: Offset(dx, 0),
-                  child: IndexedStack(
-                    index: _displayedIndex,
-                    children: [
-                      HomeView(onViewAllTransactions: () => _onTabSelected(1)),
-                      const TransactionsView(),
-                      const CategoriesView(),
-                      const AnalyticsView(),
-                    ],
-                  ),
+            double translationX;
+            double opacity;
+
+            if (!_incoming) {
+              translationX = -_slideSign * 24.0 * curved;
+              opacity = (1.0 - curved * 1.1).clamp(0.0, 1.0);
+            } else {
+              translationX = _slideSign * 24.0 * (1.0 - curved);
+              opacity = (curved * 1.1).clamp(0.0, 1.0);
+            }
+
+            return Transform.translate(
+              offset: Offset(translationX, 0),
+              child: Opacity(
+                opacity: opacity,
+                child: IndexedStack(
+                  index: _displayedIndex,
+                  children: pages,
                 ),
               ),
             );
           },
         ),
       ),
-      bottomNavigationBar: GlassBottomBar(
-        items: _destinations(context),
-        selectedIndex: _selectedIndex,
-        onItemSelected: _onTabSelected,
-        onAddPressed: _openAddSheet,
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(bottom: mediaBottom > 0 ? 0 : 0),
+        child: GlassBottomBar(
+          items: _destinations(context),
+          selectedIndex: _selectedIndex,
+          onItemSelected: _onTabSelected,
+          onAddPressed: _openAddTransactionSheet,
+        ),
       ),
     );
   }

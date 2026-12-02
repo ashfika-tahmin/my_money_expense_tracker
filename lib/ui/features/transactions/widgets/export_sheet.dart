@@ -40,7 +40,7 @@ class _ExportSheetState extends State<ExportSheet> {
   Future<void> _pickRange() async {
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2020, 1, 1),
+      firstDate: DateTime(2000, 1, 1),
       lastDate: DateTime.now(),
       initialDateRange: _range,
       helpText: 'EXPORT RANGE'.tr(context),
@@ -274,6 +274,7 @@ class _ExportSheetState extends State<ExportSheet> {
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _categoryId,
+              isExpanded: true,
               style: TextStyle(
                 fontFamily: AppTheme.fontFamily,
                 fontSize: 15,
@@ -293,10 +294,16 @@ class _ExportSheetState extends State<ExportSheet> {
               items: [
                 DropdownMenuItem(
                   value: null,
-                  child: Text('All categories'.tr(context)),
+                  child: Text(
+                    'All categories'.tr(context),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 ...categories.map(
-                  (c) => DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  (c) => DropdownMenuItem(
+                    value: c.id,
+                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                  ),
                 ),
               ],
               onChanged: _exporting

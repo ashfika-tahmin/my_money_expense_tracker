@@ -12,6 +12,7 @@ import '../repositories/category_repository.dart';
 import '../repositories/transaction_repository.dart';
 import 'export_builders.dart';
 import 'export_models.dart';
+import 'pdf_text_shaper.dart';
 
 /// Creates JSON / Excel / PDF files from the local transaction history.
 ///
@@ -44,6 +45,9 @@ class ExportService {
   static const String _regularFontAsset =
       'assets/fonts/NotoSansBengali-Regular.ttf';
   static const String _boldFontAsset = 'assets/fonts/NotoSansBengali-Bold.ttf';
+  static const String _latinRegularFontAsset =
+      'assets/fonts/Poppins-Regular.ttf';
+  static const String _latinBoldFontAsset = 'assets/fonts/Poppins-Bold.ttf';
 
   // ── Public API ────────────────────────────────────────────────────────────
 
@@ -66,11 +70,19 @@ class ExportService {
   Future<ShareResult> shareFile(File file, {Rect? sharePositionOrigin}) {
     return SharePlus.instance.share(
       ShareParams(
-        files: [XFile(file.path)],
+        files: [XFile(file.path, mimeType: _mimeTypeFor(file.path))],
         sharePositionOrigin: sharePositionOrigin,
       ),
     );
   }
+
+  static String? _mimeTypeFor(String path) => switch (p.extension(path).toLowerCase()) {
+        '.json' => 'application/json',
+        '.xlsx' =>
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        '.pdf' => 'application/pdf',
+        _ => null,
+      };
 
   /// Deletes exports older than [maxAge]. Best-effort: never throws.
   Future<void> cleanupOldExports({Duration maxAge = _maxFileAge}) async {
@@ -171,24 +183,52 @@ class ExportService {
     final totals = ExportTotals.fromRows(rows);
     final start = filter.startInclusive;
     final end = filter.endInclusive;
+    final metadata = ExportMetadata(
+      exportedAt: DateTime.now(),
+      recordCount: rows.length,
+      totals: totals,
+      rangeStart: start == null ? null : formatExportDate(start),
+      rangeEnd: end == null ? null : formatExportDate(end),
+      categoryName: filter.categoryName,
+    );
+
+    Uint8List? bengaliRegular;
+    Uint8List? bengaliBold;
+    Uint8List? latinRegular;
+    Uint8List? latinBold;
+    var shapedTexts = const <String, PdfShapedText>{};
+
+    if (format == ExportFormat.pdf) {
+      final loaded = await Future.wait([
+        _loadAsset(_regularFontAsset),
+        _loadAsset(_boldFontAsset),
+        _loadAsset(_latinRegularFontAsset),
+        _loadAsset(_latinBoldFontAsset),
+      ]);
+      bengaliRegular = loaded[0];
+      bengaliBold = loaded[1];
+      latinRegular = loaded[2];
+      latinBold = loaded[3];
+
+      shapedTexts = await PdfTextShaper.shapeForExport(
+        rows: rows,
+        metadata: metadata,
+        latinRegular: latinRegular,
+        latinBold: latinBold,
+        bengaliRegular: bengaliRegular,
+        bengaliBold: bengaliBold,
+      );
+    }
 
     return ExportPayload(
       rows: rows,
       totals: totals,
-      metadata: ExportMetadata(
-        exportedAt: DateTime.now(),
-        recordCount: rows.length,
-        totals: totals,
-        rangeStart: start == null ? null : formatExportDate(start),
-        rangeEnd: end == null ? null : formatExportDate(end),
-        categoryName: filter.categoryName,
-      ),
-      fontRegular: format == ExportFormat.pdf
-          ? await _loadAsset(_regularFontAsset)
-          : null,
-      fontBold: format == ExportFormat.pdf
-          ? await _loadAsset(_boldFontAsset)
-          : null,
+      metadata: metadata,
+      fontRegular: bengaliRegular,
+      fontBold: bengaliBold,
+      latinFontRegular: latinRegular,
+      latinFontBold: latinBold,
+      shapedTexts: shapedTexts,
     );
   }
 

@@ -104,6 +104,15 @@ class AppLocalizations {
     'Local-first encrypted': 'লোকাল-ফার্স্ট এনক্রিপ্টেড',
     'Face ID / Biometrics': 'ফেস আইডি / বায়োমেট্রিক্স',
     'Require unlock on app entry': 'অ্যাপে প্রবেশে আনলক প্রয়োজন',
+    'My Money Locked': 'আমার টাকা লক করা',
+    'Biometric protection is enabled for your financial privacy':
+        'আপনার আর্থিক গোপনীয়তার জন্য বায়োমেট্রিক সুরক্ষা সক্রিয় আছে',
+    'Unlock App': 'অ্যাপ আনলক করুন',
+    'Use Passcode': 'পাসকোড ব্যবহার করুন',
+    'Enter your passcode to unlock My Money':
+        'আমার টাকা আনলক করতে পাসকোড দিন',
+    'Unlock My Money to access your financial data':
+        'আপনার আর্থিক তথ্য দেখতে আমার টাকা আনলক করুন',
     'Export Ledger Data': 'খাতার ডেটা এক্সপোর্ট',
     'Download formatted CSV or Excel file': 'CSV বা Excel ফাইল ডাউনলোড করুন',
     'Backup & Restore': 'ব্যাকআপ ও পুনরুদ্ধার',
@@ -133,8 +142,13 @@ class AppLocalizations {
     'Remove photo': 'ছবি সরান',
     'Profile photo updated': 'প্রোফাইল ছবি হালনাগাদ হয়েছে',
     'Profile photo removed': 'প্রোফাইল ছবি সরানো হয়েছে',
-    'Biometric preference enabled': 'বায়োমেট্রিক পছন্দ সক্রিয়',
-    'Biometric preference off': 'বায়োমেট্রিক পছন্দ বন্ধ',
+    'Biometric lock enabled': 'বায়োমেট্রিক লক চালু হয়েছে',
+    'Biometric lock disabled': 'বায়োমেট্রিক লক বন্ধ হয়েছে',
+    'Biometrics not available on this device.': 'এই ডিভাইসে বায়োমেট্রিক পাওয়া যায় না।',
+    'Authentication failed.': 'সত্যায়ন ব্যর্থ হয়েছে।',
+    'Authenticate to enable biometric lock': 'বায়োমেট্রিক লক চালু করতে সত্যায়ন করুন',
+    'Authenticate to disable biometric lock': 'বায়োমেট্রিক লক বন্ধ করতে সত্যায়ন করুন',
+    "Couldn't save that setting. Please try again.": 'সেটিংসটি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।',
     'Daily reminder enabled': 'দৈনিক রিমাইন্ডার চালু',
     'Daily reminder turned off': 'দৈনিক রিমাইন্ডার বন্ধ',
     'Backup synced just now': 'ব্যাকআপ এখনই সিঙ্ক হয়েছে',
@@ -364,6 +378,21 @@ class AppLocalizations {
     'Tap to change': 'বদলাতে ট্যাপ করুন',
     'Clear dates': 'তারিখ মুছুন',
     'All categories': 'সব বিভাগ',
+    'Export JSON': 'JSON এক্সপোর্ট',
+    'Export Excel': 'Excel এক্সপোর্ট',
+    'Export PDF': 'PDF এক্সপোর্ট',
+    'No transactions match the selected filters.':
+        'নির্বাচিত ফিল্টারের সাথে কোনো লেনদেন মেলেনি।',
+    'Start date must be on or before the end date.':
+        'শুরুর তারিখ শেষ তারিখের আগে বা সমান হতে হবে।',
+    'Not enough storage space to save the export.':
+        'এক্সপোর্ট সংরক্ষণের জন্য পর্যাপ্ত জায়গা নেই।',
+    'Could not write the file. Please try again.':
+        'ফাইলটি লেখা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+    'Could not read your transactions. Please try again.':
+        'আপনার লেনদেন পড়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+    'Export failed. Please try again.':
+        'এক্সপোর্ট ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
     'Delete Category': 'বিভাগ মুছুন',
     'This will also delete all sub-categories. Continue?':
         'এতে সব উপবিভাগও মুছে যাবে। চালিয়ে যাবেন?',

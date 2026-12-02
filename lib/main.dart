@@ -13,11 +13,12 @@ import 'data/services/export_service.dart';
 import 'data/services/notification_service.dart';
 import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
-import 'ui/core/shell/app_shell.dart';
+import 'ui/core/shell/app_lock.dart';
 import 'ui/core/theme/app_settings_controller.dart';
 import 'ui/core/theme/app_theme.dart';
 import 'ui/features/budgets/view_models/budget_view_model.dart';
 import 'ui/features/home/view_models/home_view_model.dart';
+import 'ui/features/splash/views/splash_view.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,7 +102,11 @@ class MyMoneyApp extends StatelessWidget {
             locale: settings.locale,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.delegates,
-            home: const AppShell(),
+            // The lock sits above the navigator so it covers every route,
+            // dialog and sheet — not just the home shell.
+            builder: (context, child) =>
+                AppLock(child: child ?? const SizedBox.shrink()),
+            home: const SplashView(),
           );
         },
       ),
